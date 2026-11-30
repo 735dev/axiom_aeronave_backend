@@ -84,12 +84,21 @@ async def resolve_reports(api: Api, op: dict) -> None:
         assert r.status_code == 200, r.text
 
 
+async def _superuser(api: Api) -> Api:
+    """Work steps belong to their role. The seeded superuser still holds decide-any."""
+    session = Api(api.app)
+    response = await session.login("super@transvalor.com")
+    assert response.status_code == 200, response.text
+    return Api(api.app, session.ip, response.json()["token"])
+
+
 async def ready_operation(api: Api, **payload) -> dict:
     """Operation with every step but the signatures done and its technical report resolved."""
     op = await make_operation(api, **payload)
+    actor = await _superuser(api)
     for step in OPERATION_STEPS:
-        r = await decide(api, op, step)
-        assert r.status_code == 201, r.text
+        r = await decide(actor, op, step)
+        assert r.status_code == 201, (step, r.text)
     await resolve_reports(api, op)
     return op
 

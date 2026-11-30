@@ -8,6 +8,7 @@ from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 
 from app.config.catalogs import CATALOG_DEFINITIONS, CATALOG_ITEM_CODE_MAX, CATALOG_KEYS
 from app.config.notifications import ROLE_EXECUTIVE, ROLE_OPERATIONS, NotificationKind
+from app.utils.crew_link import bind_fixed_crew
 from app.exceptions.admin import AdminError
 from app.models.catalog import CatalogItem
 from app.repositories.catalog import CatalogItemRepository
@@ -127,6 +128,9 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             before = plan.target.extra
             await self.repository.update(plan.target.id, plan.data)
             if context["catalog"] == SHEETS_CATALOG:
+                await bind_fixed_crew(
+                    self.repository.session, plan.target.code, plan.data.get("extra")
+                )
                 await self._aircraft_returned(plan.target.code, before, plan.data.get("extra"))
             return
         await self.repository.create(
@@ -151,7 +155,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             raise AdminError(
                 "duplicate", "Ya existe un registro con ese código en este catálogo.", field="code"
             )
-        return await self.repository.create(
+        created = await self.repository.create(
             {
                 "catalog": catalog,
                 "code": code,
@@ -162,6 +166,9 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
                 "sort_order": await self.repository.next_sort_order(catalog),
             }
         )
+        if catalog == SHEETS_CATALOG:
+            await bind_fixed_crew(self.repository.session, created.code, created.extra)
+        return created
 
     async def update(self, id, data) -> CatalogItem:  # noqa: A002
         payload = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
@@ -180,6 +187,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         before = item.extra
         updated = await super().update(id, allowed)
         if item.catalog == SHEETS_CATALOG and "extra" in allowed:
+            await bind_fixed_crew(self.repository.session, updated.code, updated.extra)
             await self._aircraft_returned(updated.code, before, updated.extra)
         return updated
 

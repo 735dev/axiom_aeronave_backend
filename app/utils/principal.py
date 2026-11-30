@@ -22,6 +22,8 @@ class Principal:
     token_issued_at: float
     #: A temporary password is still in place: only the routes that fix it are open.
     must_change_password: bool = False
+    #: Catalog code of the person's base (caracas, charallave, …). Empty when unset.
+    location: str | None = None
 
 
 def current_principal(request: Request) -> Principal:

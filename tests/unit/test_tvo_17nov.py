@@ -2,7 +2,15 @@
 
 import json
 
-from app.fixtures.tvo_17nov import AIRPORTS, FBO, FLEET, patch_operation_fields, sheet_extra
+from app.fixtures.tvo_17nov import (
+    AIRPORTS,
+    BROKERS,
+    FBO,
+    FLEET,
+    PATH,
+    patch_operation_fields,
+    sheet_extra,
+)
 from app.utils.seed_loader import load_seeds
 
 
@@ -36,14 +44,36 @@ def test_the_fbo_has_a_name_and_no_price():
     assert "usd" not in FBO["extra"].lower()
 
 
-def test_the_seed_carries_the_paper():
+def test_the_real_seed_is_a_json_file():
+    assert PATH.name == "tvo_17nov.json"
+    raw = json.loads(PATH.read_text(encoding="utf-8"))
+    codes = {item["code"] for item in raw["catalogs"]["aircrafts"]}
+    assert codes == {"YV2822", "YV3143"}
+    assert raw["catalogs"]["aircrafts"][0]["sheet"]["serial"] == "FA122"
+
+
+def test_the_real_seed_is_not_the_system_seed():
     catalogs = load_seeds().catalogs
     tails = {item["code"]: item for item in catalogs["aircrafts"]}
-    assert tails["YV2822"]["extra"] == "king_air_300"
-    assert tails["YV3143"]["extra"] == "pa_31t"
-    airports = {item["code"] for item in catalogs["airports"]}
-    assert {item["code"] for item in AIRPORTS} <= airports
-    assert catalogs["fbos"][0]["code"] == "caracas_flight_service"
+    assert tails["YV2822"]["extra"] == "king_air_200"
+    assert "YV3143" not in tails
+    assert catalogs["fbos"] == []
+    assert catalogs["fuel_suppliers"] == []
+    system_airports = {item["code"] for item in catalogs["airports"]}
+    assert system_airports == {"SVMI", "PZO", "SVBC", "SVSA", "MDPC"}
+    paper = {item["code"] for item in AIRPORTS}
+    assert "SPZO" in paper and "SPZO" not in system_airports
+    assert {item["name"] for item in BROKERS} == {
+        "360 Flight Support",
+        "J&D Oilfield International",
+    }
+    assert {item["code"]: item["extra"] for item in FLEET} == {
+        "YV2822": "king_air_300",
+        "YV3143": "pa_31t",
+    }
+
+
+def test_the_ground_form_stays_on_the_system_seed():
     operation = next(item for item in load_seeds().ticket_types if item["code"] == "operation")
     keys = [field["key"] for field in operation["fields"]]
     assert keys.index("fbo_operator") == keys.index("fbo_name") + 1

@@ -58,6 +58,15 @@ def test_una_novedad_no_dispara_una_regla():
     assert status_for_rules(STATUSES, {"has_finding": True}, ["report"], REQUIRED, "reported") is None
 
 
+def test_el_primer_paso_del_reporte_entra_en_revision_por_su_regla():
+    statuses = [dict(status) for status in STATUSES]
+    statuses[1] = {**statuses[1], "advance_rules": [{"when": "step", "step_code": "report"}]}
+    assert (
+        status_for_rules(statuses, {"has_finding": True}, ["report"], REQUIRED, "reported")
+        == "in_review"
+    )
+
+
 def test_el_diagnostico_detiene_la_aeronave_segun_la_regla_del_estado():
     assert (
         status_for_rules(

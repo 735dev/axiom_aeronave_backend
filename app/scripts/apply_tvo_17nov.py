@@ -1,4 +1,7 @@
-"""Carga el papel de Transvalor del 17-11-2026 en una base que ya existe.
+"""Carga el seed real de Transvalor en una base que ya existe.
+
+No lo corre init ni el arranque. El sistema queda con la demostración de
+seeds.json hasta que alguien pida este comando a propósito.
 
 `python -m app.scripts.apply_tvo_17nov`. Se puede repetir.
 
@@ -9,7 +12,9 @@
 
 Apaga las matrículas y los aeropuertos de demostración que el papel no trae.
 No crea usuarios de tripulación: el papel no trae correos. Los nombres quedan en la ficha.
-No carga brokers, tabulador ni conceptos de gasto.
+No carga tabulador ni conceptos de gasto. Los datos salen de
+app/fixtures/tvo_17nov.json. Los brokers son 360 Flight Support
+y J&D Oilfield International, sin precio.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ from app.config import database
 from app.config.audit import AuditAction, AuditEntity
 from app.fixtures.tvo_17nov import (
     AIRPORTS,
+    BROKERS,
     FBO,
     FLEET,
     MODELS,
@@ -158,6 +164,11 @@ async def _catalogs(session: AsyncSession, report: SeedReport) -> None:
         await _upsert(repo, "operation_kinds", kind, report)
     await _retire_other_kinds(repo, report)
     await _upsert(repo, "fbos", FBO, report)
+    for broker in BROKERS:
+        await _upsert(repo, "fuel_suppliers", broker, report)
+    named = {broker["code"] for broker in BROKERS}
+    demos = tuple(code for code in await repo.items_by_code("fuel_suppliers") if code not in named)
+    await _retire(repo, "fuel_suppliers", demos, report)
     others = tuple(
         code for code in (await repo.items_by_code("fbos")) if code != FBO["code"]
     )

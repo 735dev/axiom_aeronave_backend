@@ -1,0 +1,400 @@
+{
+  "_comment": "Seed real de Transvalor. init no lo carga. El sistema sigue en seeds.json. Sin precios, contrato ni correos.",
+  "retire": {
+    "aircrafts": [
+      "YV2323",
+      "YV2528"
+    ],
+    "aircraft_sheets": [
+      "YV2323",
+      "YV2528"
+    ],
+    "aircraft_models": [
+      "king_air_200",
+      "cheyenne"
+    ],
+    "airports": [
+      "PZO",
+      "SVSA",
+      "CCS"
+    ]
+  },
+  "ground_form": {
+    "tow_help": "Un remolque por línea: fecha, operador, desde, hasta, costo, hielo y total. El formato del 17-11 anota el hielo en 5 USD. El costo espera el tabulador del proveedor.",
+    "fuel_slip_label": "Número de boleta",
+    "fields": [
+      {
+        "after": "fbo_name",
+        "key": "fbo_operator",
+        "label": "Nombre del operador de base fija",
+        "type": "text",
+        "width": "half",
+        "depends_on": "when:fbo_processed"
+      },
+      {
+        "after": "fuel_slip",
+        "key": "fuel_notes",
+        "label": "Observaciones del combustible",
+        "type": "textarea",
+        "width": "full",
+        "depends_on": "when:fuel_requested"
+      }
+    ]
+  },
+  "catalogs": {
+    "operation_kinds": [
+      {
+        "code": "people_transfer",
+        "name": "Traslado de personas",
+        "sort_order": 1
+      },
+      {
+        "code": "check_flight",
+        "name": "Vuelo de comprobación",
+        "sort_order": 2
+      },
+      {
+        "code": "om_a_transfer",
+        "name": "Traslado a OMAC",
+        "sort_order": 3
+      },
+      {
+        "code": "fuel_only",
+        "name": "Solo combustible",
+        "sort_order": 4
+      }
+    ],
+    "aircraft_models": [
+      {
+        "code": "king_air_300",
+        "name": "King Air 300",
+        "extra": "beechcraft",
+        "sort_order": 3
+      },
+      {
+        "code": "pa_31t",
+        "name": "PA-31T",
+        "extra": "piper",
+        "sort_order": 4
+      }
+    ],
+    "aircrafts": [
+      {
+        "code": "YV2822",
+        "name": "King Air 300",
+        "extra": "king_air_300",
+        "sort_order": 1,
+        "sheet": {
+          "regime": "rav_91",
+          "serial": "FA122",
+          "year": "1987",
+          "pax": "8 + 1 en el compartimento de carga",
+          "mtow": "14100 lb (6395 kg)",
+          "cargo": "510 lb (232 kg)",
+          "status": "operational",
+          "expected_return": "",
+          "endurance": "5 h 30 min",
+          "night_nav": "Instrumentación para vuelos IR",
+          "captain": "Richard Ollarves",
+          "copilot": "Carlos Romero",
+          "certification": "RAV 91, en proceso para RAV 135"
+        }
+      },
+      {
+        "code": "YV3143",
+        "name": "PA-31T",
+        "extra": "pa_31t",
+        "sort_order": 2,
+        "sheet": {
+          "regime": "rav_91",
+          "serial": "31T-8020053",
+          "year": "1980",
+          "pax": "6 + 2 de los pilotos",
+          "mtow": "9000 lb (4082 kg)",
+          "cargo": "350 lb",
+          "status": "operational",
+          "expected_return": "",
+          "endurance": "4 h 30 min",
+          "night_nav": "Instrumentación para vuelos full IFR",
+          "captain": "Giorgio Ramones",
+          "copilot": "Adriano Trevisi",
+          "certification": "RAV 91"
+        }
+      }
+    ],
+    "fbos": [
+      {
+        "code": "caracas_flight_service",
+        "name": "Caracas Flight Service, C.A.",
+        "extra": "J-400878284",
+        "sort_order": 1
+      }
+    ],
+    "fuel_suppliers": [
+      {
+        "code": "flight_support_360",
+        "name": "360 Flight Support",
+        "sort_order": 1
+      },
+      {
+        "code": "jd_oilfield_international",
+        "name": "J&D Oilfield International",
+        "sort_order": 2
+      }
+    ],
+    "airports": [
+      {
+        "code": "SVAC",
+        "name": "SVAC · Acarigua — Oswaldo Guevara Mujica",
+        "extra": "domestic",
+        "sort_order": 1
+      },
+      {
+        "code": "SVAN",
+        "name": "SVAN · Anaco",
+        "extra": "domestic",
+        "sort_order": 2
+      },
+      {
+        "code": "SVBC",
+        "name": "SVBC · Barcelona — José Antonio Anzoátegui",
+        "extra": "domestic",
+        "sort_order": 3
+      },
+      {
+        "code": "SVBM",
+        "name": "SVBM · Barquisimeto — Jacinto Lara",
+        "extra": "domestic",
+        "sort_order": 4
+      },
+      {
+        "code": "SVCP",
+        "name": "SVCP · Carúpano — José Francisco Bermúdez",
+        "extra": "domestic",
+        "sort_order": 5
+      },
+      {
+        "code": "SVCS",
+        "name": "SVCS · Caracas",
+        "extra": "domestic",
+        "sort_order": 6
+      },
+      {
+        "code": "SVCB",
+        "name": "SVCB · Ciudad Bolívar — Tomás de Heres",
+        "extra": "domestic",
+        "sort_order": 7
+      },
+      {
+        "code": "SVPR",
+        "name": "SVPR · Ciudad Guayana — Manuel Carlos Piar",
+        "extra": "domestic",
+        "sort_order": 8
+      },
+      {
+        "code": "SVCU",
+        "name": "SVCU · Cumaná — Mariscal Antonio José de Sucre",
+        "extra": "domestic",
+        "sort_order": 9
+      },
+      {
+        "code": "SVVG",
+        "name": "SVVG · El Vigía — Juan Pablo Pérez Alfonso",
+        "extra": "domestic",
+        "sort_order": 10
+      },
+      {
+        "code": "SVGI",
+        "name": "SVGI · Güiria — Almirante Cristóbal Colón",
+        "extra": "domestic",
+        "sort_order": 11
+      },
+      {
+        "code": "SVLF",
+        "name": "SVLF · La Fría",
+        "extra": "domestic",
+        "sort_order": 12
+      },
+      {
+        "code": "SVRS",
+        "name": "SVRS · Los Roques — Gran Roque",
+        "extra": "domestic",
+        "sort_order": 13
+      },
+      {
+        "code": "SVMI",
+        "name": "SVMI · Maiquetía — Simón Bolívar",
+        "extra": "domestic",
+        "sort_order": 14
+      },
+      {
+        "code": "SVBS",
+        "name": "SVBS · Maracay — Florencio Gómez",
+        "extra": "domestic",
+        "sort_order": 15
+      },
+      {
+        "code": "SVMC",
+        "name": "SVMC · Maracaibo — Rafael Urdaneta",
+        "extra": "domestic",
+        "sort_order": 16
+      },
+      {
+        "code": "SVMT",
+        "name": "SVMT · Maturín — General José Tadeo Monagas",
+        "extra": "domestic",
+        "sort_order": 17
+      },
+      {
+        "code": "SVMG",
+        "name": "SVMG · Margarita — Santiago Mariño",
+        "extra": "domestic",
+        "sort_order": 18
+      },
+      {
+        "code": "SVMD",
+        "name": "SVMD · Mérida — Alberto Carnevalli",
+        "extra": "domestic",
+        "sort_order": 19
+      },
+      {
+        "code": "SVJC",
+        "name": "SVJC · Paraguaná — Josefa Camejo",
+        "extra": "domestic",
+        "sort_order": 20
+      },
+      {
+        "code": "SVPA",
+        "name": "SVPA · Puerto Ayacucho — Cacique Aramare",
+        "extra": "domestic",
+        "sort_order": 21
+      },
+      {
+        "code": "SVPC",
+        "name": "SVPC · Puerto Cabello — General Bartolomé Salom",
+        "extra": "domestic",
+        "sort_order": 22
+      },
+      {
+        "code": "SVSR",
+        "name": "SVSR · San Fernando de Apure",
+        "extra": "domestic",
+        "sort_order": 23
+      },
+      {
+        "code": "SVSO",
+        "name": "SVSO · Santo Domingo del Táchira — Buenaventura Vivas",
+        "extra": "domestic",
+        "sort_order": 24
+      },
+      {
+        "code": "SVST",
+        "name": "SVST · San Tomé",
+        "extra": "domestic",
+        "sort_order": 25
+      },
+      {
+        "code": "SVSZ",
+        "name": "SVSZ · Santa Bárbara del Zulia — Miguel A. Urdaneta",
+        "extra": "domestic",
+        "sort_order": 26
+      },
+      {
+        "code": "SVTC",
+        "name": "SVTC · Tucupita",
+        "extra": "domestic",
+        "sort_order": 27
+      },
+      {
+        "code": "SVVA",
+        "name": "SVVA · Valencia — Arturo Michelena",
+        "extra": "domestic",
+        "sort_order": 28
+      },
+      {
+        "code": "SVVL",
+        "name": "SVVL · Valera — Antonio Nicolás Briceño",
+        "extra": "domestic",
+        "sort_order": 29
+      },
+      {
+        "code": "TNCA",
+        "name": "TNCA · Aruba — Reina Beatrix",
+        "extra": "international",
+        "sort_order": 30
+      },
+      {
+        "code": "TNCB",
+        "name": "TNCB · Bonaire — Flamingo",
+        "extra": "international",
+        "sort_order": 31
+      },
+      {
+        "code": "TNCC",
+        "name": "TNCC · Curazao — Hato",
+        "extra": "international",
+        "sort_order": 32
+      },
+      {
+        "code": "KFXE",
+        "name": "KFXE · Fort Lauderdale Executive",
+        "extra": "international",
+        "sort_order": 33
+      },
+      {
+        "code": "SKBO",
+        "name": "SKBO · Bogotá — El Dorado",
+        "extra": "international",
+        "sort_order": 34
+      },
+      {
+        "code": "SKCG",
+        "name": "SKCG · Cartagena — Rafael Núñez",
+        "extra": "international",
+        "sort_order": 35
+      },
+      {
+        "code": "SEQM",
+        "name": "SEQM · Quito — Mariscal Sucre",
+        "extra": "international",
+        "sort_order": 36
+      },
+      {
+        "code": "SPZO",
+        "name": "SPZO · Cusco — Alejandro Velasco Astete",
+        "extra": "international",
+        "sort_order": 37
+      },
+      {
+        "code": "SBBV",
+        "name": "SBBV · Boa Vista — Atlas Brasil Cantanhede",
+        "extra": "international",
+        "sort_order": 38
+      },
+      {
+        "code": "SBEG",
+        "name": "SBEG · Manaus — Eduardo Gomes",
+        "extra": "international",
+        "sort_order": 39
+      },
+      {
+        "code": "MDPC",
+        "name": "MDPC · Punta Cana",
+        "extra": "international",
+        "sort_order": 40
+      },
+      {
+        "code": "MPTO",
+        "name": "MPTO · Panamá — Tocumen",
+        "extra": "international",
+        "sort_order": 41
+      },
+      {
+        "code": "MROC",
+        "name": "MROC · Alajuela — Juan Santamaría",
+        "extra": "international",
+        "sort_order": 42
+      }
+    ]
+  }
+}

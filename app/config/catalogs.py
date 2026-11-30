@@ -39,7 +39,7 @@ CATALOG_DEFINITIONS = (
     ),
     CatalogDefinition(
         "aircrafts",
-        "Descripción de la aeronave",
+        "Aeronave",
         "Una ficha: marca, modelo, matrícula, serie y régimen",
     ),
     CatalogDefinition(

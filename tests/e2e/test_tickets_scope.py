@@ -205,9 +205,11 @@ class TestEditAndCreatePermissions:
         r = await maintenance.post(TICKETS, json={"type_code": "operation", "payload": OPERATION})
         assert r.status_code == 403
 
-    async def test_global_create_covers_every_type(self, pilot):
+    async def test_global_create_cannot_write_the_operation_instruction(self, pilot):
+        # tickets.create abre el alta. La instrucción es de Operaciones, así que
+        # esos campos no se guardan y la operación no se crea.
         r = await pilot.post(TICKETS, json={"type_code": "operation", "payload": OPERATION})
-        assert r.status_code == 403
+        assert r.status_code == 422
 
     async def test_edit_per_type(self, new_account, admin):
         api = await only(new_account, "tickets.view", "tickets.edit.expense")
@@ -293,8 +295,12 @@ class TestFieldPermissions:
         assert (
             await patch(pilot, report, payload={"director_authorization": "ok"})
         ).status_code == 403
+        # Operaciones ya no tiene tickets.decide_any. El superusuario sí.
         assert (
             await patch(ops, report, payload={"director_authorization": "ok"})
+        ).status_code == 403
+        assert (
+            await patch(admin, report, payload={"director_authorization": "ok"})
         ).status_code == 200
 
     async def test_fields_the_user_may_not_view_are_hidden(self, admin, pilot, uniq):
@@ -359,10 +365,37 @@ class TestDecisions:
 
     async def test_decide_any_overrides_the_role(self, ops, admin):
         op = await make_operation(admin)
-        r = await ops.post(
+        refused = await ops.post(
             ticket_url(op, "decisions/"), json={"step_code": "technical", "decision": "done"}
         )
+        assert refused.status_code == 403
+        allowed = await admin.post(
+            ticket_url(op, "decisions/"), json={"step_code": "technical", "decision": "done"}
+        )
+        assert allowed.status_code == 201
+
+    async def test_operations_records_planning_and_stays_scheduled(self, ops):
+        op = await get_ticket(ops, await make_operation(ops))
+        assert op["status_code"] == "planned"
+        assert [d["step_code"] for d in op["decisions"]] == ["planning"]
+
+    async def test_a_pilot_away_from_caracas_registers_ground(self, pilot, admin):
+        op = await make_operation(admin)
+        r = await pilot.post(
+            ticket_url(op, "decisions/"), json={"step_code": "ground", "decision": "done"}
+        )
         assert r.status_code == 201
+
+    async def test_a_work_step_moves_the_operation_in_progress(self, admin, pilot):
+        op = await make_operation(admin)
+        planning = await admin.post(
+            ticket_url(op, "decisions/"), json={"step_code": "planning", "decision": "done"}
+        )
+        assert planning.json()["status_code"] == "planned"
+        started = await pilot.post(
+            ticket_url(op, "decisions/"), json={"step_code": "requirements", "decision": "done"}
+        )
+        assert started.json()["status_code"] == "in_progress"
 
     async def test_unknown_step_is_422(self, admin):
         op = await make_operation(admin)
@@ -407,12 +440,12 @@ class TestDecisions:
         assert change["from"] == "Rechazado" and change["to"] == "Cumplido"
         assert "Rectificó" in newest["summary"]
 
-    async def test_first_decision_moves_the_ticket_in_progress(self, admin):
+    async def test_planning_alone_keeps_the_operation_scheduled(self, admin):
         op = await make_operation(admin)
         r = await admin.post(
             ticket_url(op, "decisions/"), json={"step_code": "planning", "decision": "done"}
         )
-        assert r.json()["status_code"] == "in_progress"
+        assert r.json()["status_code"] == "planned"
 
     async def test_a_type_without_steps_rejects_decisions(self, admin):
         r = await admin.post(

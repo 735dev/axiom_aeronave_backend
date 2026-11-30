@@ -26,10 +26,11 @@ ROLE_OPERATIONS = "operations"
 ROLE_MAINTENANCE = "maintenance"
 ROLE_ADMIN = "admin"
 ROLE_PILOT = "pilot"
+ROLE_COPILOT = "copilot"
 ROLE_GROUND = "ground"
 ROLE_AVSEC = "avsec"
 ROLE_EXECUTIVE = "executive"
-CREW_ROLES = (ROLE_PILOT, ROLE_GROUND)
+CREW_ROLES = (ROLE_PILOT, ROLE_COPILOT, ROLE_GROUND)
 
 # Ticket type codes the events react to.
 TYPE_INAC = "inac_permit"

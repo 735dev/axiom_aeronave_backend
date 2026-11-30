@@ -21,6 +21,7 @@ from app.config.notifications import (
     ROLE_GROUND,
     ROLE_MAINTENANCE,
     ROLE_OPERATIONS,
+    ROLE_COPILOT,
     ROLE_PILOT,
     TITLE_MAX,
     TYPE_INAC,
@@ -180,7 +181,7 @@ class NotificationService(ProjectService[Notification]):
         if ticket.type.is_root:
             # The same notice reaches whoever works the operation: the assignee, the pilot,
             # ground, the passenger desk and administration.
-            for code in (ROLE_PILOT, ROLE_GROUND, ROLE_AVSEC, ROLE_ADMIN):
+            for code in (ROLE_PILOT, ROLE_COPILOT, ROLE_GROUND, ROLE_AVSEC, ROLE_ADMIN):
                 role_id = await self._role_id(code)
                 if role_id is not None and role_id not in covered and role_id not in roles:
                     roles.append(role_id)

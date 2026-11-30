@@ -57,6 +57,7 @@ from app.services.ticket_hooks import CLOSE_CHECKS, TICKET_HOOKS, TicketContext,
 from app.utils import numbering
 from app.utils.aircraft_coherence import AircraftKeys, aircraft_coherence_errors
 from app.utils.aircraft_link import align_aircraft_link
+from app.utils.crew_link import ROLE_COPILOT, ROLE_PILOT, fill_sheet_people
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.operation_scope import route_points, scope_for
 from app.utils.quick_log import flight_time_problem
@@ -71,6 +72,7 @@ from app.utils.rules_engine import (
     missing_authorization,
     route_of,
 )
+from app.utils.principal import Principal
 from app.utils.ticket_access import can_create, can_edit
 from app.utils.ticket_payload import (
     PayloadResult,
@@ -81,6 +83,27 @@ from app.utils.ticket_payload import (
 )
 
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
+_GROUND_STEP = "ground"
+_CARACAS = "caracas"
+_CREW_AWAY = frozenset({"pilot", "copilot"})
+
+
+def _may_record_step(step: Any, principal: Principal) -> bool:
+    """The step's role, anyone with decide-any, or crew away from Caracas on ground.
+
+    In Caracas, ground staff loads that step. At another base the pilot or copilot does.
+    A signature stays with its role: decide-any does not sign for someone else.
+    """
+    if step.requires_signature:
+        return step.role_id is None or step.role_id == principal.role_id
+    if step.role_id is None or step.role_id == principal.role_id:
+        return True
+    if PERM_DECIDE_ANY in principal.permissions:
+        return True
+    if step.code != _GROUND_STEP or principal.role_code not in _CREW_AWAY:
+        return False
+    location = (principal.location or "").strip().casefold()
+    return bool(location) and location != _CARACAS
 
 
 def _money_of(ticket: Ticket) -> Money | None:
@@ -333,7 +356,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         regime = next(
             (item for item in ticket_type.fields if item.catalog == "flight_regimes"), None
         )
-        return align_aircraft_link(
+        sheets = await self.catalog.active_extras("aircraft_sheets")
+        error = align_aircraft_link(
             payload,
             aircraft_key=aircraft.key,
             brand_key=brand.key if brand else None,
@@ -343,8 +367,26 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             models=(
                 await self.catalog.active_extras(model.catalog) if model and model.catalog else {}
             ),
-            sheets=await self.catalog.active_extras("aircraft_sheets"),
+            sheets=sheets,
         )
+        if error is not None:
+            return error
+        captain = next(
+            (item for item in ticket_type.fields if item.catalog == f"users:{ROLE_PILOT}"), None
+        )
+        copilot = next(
+            (item for item in ticket_type.fields if item.catalog == f"users:{ROLE_COPILOT}"), None
+        )
+        fill_sheet_people(
+            payload,
+            aircraft_key=aircraft.key,
+            captain_key=captain.key if captain else None,
+            copilot_key=copilot.key if copilot else None,
+            sheets=sheets,
+            captains=await self.catalog.active_codes(f"users:{ROLE_PILOT}"),
+            copilots=await self.catalog.active_codes(f"users:{ROLE_COPILOT}"),
+        )
+        return None
 
     async def _stamp_scope(self, ticket_type: TicketType, payload: dict[str, Any]) -> None:
         """Read-only scope: international as soon as one point is an international airport."""
@@ -697,7 +739,37 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         await self._hooks(TicketEvent.CREATED, created, system=system)
         if ticket_type.is_root and AUTO_REPORT_TYPE_CODE in (ticket_type.child_type_codes or []):
             await self._open_technical_report(created)
+        if not system:
+            await self._record_creator_planning(created, ticket_type)
         return created
+
+    async def _record_creator_planning(self, ticket: Ticket, ticket_type: TicketType) -> None:
+        """Writing the operation is the planning step, when that step belongs to the creator.
+
+        An administrator creating a test ticket does not match the step's role, so the
+        step stays open for Operaciones.
+        """
+        step = ticket_type.step_by_code("planning")
+        if step is None or step.requires_signature:
+            return
+        principal = self.principal
+        if step.role_id is None or step.role_id != principal.role_id:
+            return
+        await self.repository._reload(ticket)
+        if any(item.step_code == step.code for item in ticket.decisions):
+            return
+        previous, current = await self.repository.upsert_decision(
+            ticket,
+            step.code,
+            step.name,
+            DecisionValue.DONE.value,
+            None,
+            principal.user_id,
+            principal.full_name,
+            None,
+        )
+        await self.repository.record_decision(ticket, step.name, previous, current)
+        await self._sync_progress_status(ticket, ticket_type)
 
     async def _open_technical_report(self, operation: Ticket) -> None:
         """Every operation carries its technical report from birth, finding or not: it is
@@ -965,11 +1037,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 raise TicketError(
                     "forbidden", "Esa firma le corresponde a otro rol; no puedes registrarla."
                 )
-        elif (
-            step.role_id is not None
-            and step.role_id != principal.role_id
-            and PERM_DECIDE_ANY not in principal.permissions
-        ):
+        elif not _may_record_step(step, principal):
             raise TicketError(
                 "forbidden", "Ese paso le corresponde a otro rol; no puedes registrarlo."
             )
@@ -1039,7 +1107,13 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
 
     async def _advance_after_decision(self, ticket: Ticket, ticket_type: TicketType) -> None:
         """The first decision moves a ticket out of its initial status into the first
-        in-progress one, so nobody has to remember to do it by hand."""
+        in-progress one, so nobody has to remember to do it by hand.
+
+        A type that stores advance rules moves only through those rules. The generic
+        jump would ignore them (planning an operation would mark it in progress).
+        """
+        if any(status.advance_rules for status in ticket_type.statuses):
+            return
         if not ticket.status.is_initial:
             return
         progress = next(

@@ -140,7 +140,7 @@ class TestAvsecRole:
         assert owners["airworthiness"][0] == "Mantenimiento"
 
     async def test_only_that_role_or_decide_any_records_those_steps(
-        self, avsec, ops, pilot, maintenance
+        self, avsec, ops, pilot, maintenance, admin
     ):
         op = await make_operation(ops)
         report = (await technical_reports(ops, op))[0]
@@ -148,8 +148,9 @@ class TestAvsecRole:
         assert (await decide(avsec, report, "return")).status_code == 201
         assert (await decide(pilot, report, "movement")).status_code == 403
         assert (await decide(maintenance, report, "return")).status_code == 403
-        # Operaciones used to own them: decide_any still lets management step in.
-        assert (await decide(ops, report, "movement")).status_code == 201
+        # Operaciones ya no registra el paso de otro rol. El superusuario sí.
+        assert (await decide(ops, report, "movement")).status_code == 403
+        assert (await decide(admin, report, "diagnosis")).status_code == 201
 
     async def test_it_signs_only_its_own_signature(self, avsec, ops):
         op = await make_operation(ops)

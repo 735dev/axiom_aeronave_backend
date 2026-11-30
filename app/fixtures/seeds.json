@@ -285,7 +285,6 @@
       "permissions": [
         "tickets.view",
         "tickets.edit",
-        "tickets.decide_any",
         "notifications.view",
         "catalogs.view",
         "analytics.view",
@@ -296,6 +295,21 @@
       "code": "pilot",
       "name": "Piloto",
       "description": "Carga requerimientos y reporta novedades técnicas.",
+      "is_system": false,
+      "permissions": [
+        "tickets.view",
+        "tickets.create",
+        "tickets.edit",
+        "notifications.view",
+        "tickets.sign",
+        "operations.crew",
+        "operations.ground"
+      ]
+    },
+    {
+      "code": "copilot",
+      "name": "Copiloto",
+      "description": "Segundo de la tripulación fija de una aeronave.",
       "is_system": false,
       "permissions": [
         "tickets.view",
@@ -624,15 +638,7 @@
         "is_system": true
       }
     ],
-    "fbos": [
-      {
-        "code": "caracas_flight_service",
-        "name": "Caracas Flight Service, C.A.",
-        "extra": "J-400878284",
-        "sort_order": 1,
-        "is_system": false
-      }
-    ],
+    "fbos": [],
     "fuel_suppliers": [],
     "suppliers": [],
     "operation_scopes": [
@@ -715,50 +721,29 @@
         "extra": "piper",
         "sort_order": 2,
         "is_system": false
-      },
-      {
-        "code": "king_air_300",
-        "name": "King Air 300",
-        "extra": "beechcraft",
-        "sort_order": 3,
-        "is_system": false
-      },
-      {
-        "code": "pa_31t",
-        "name": "PA-31T",
-        "extra": "piper",
-        "sort_order": 4,
-        "is_system": false
       }
     ],
     "aircrafts": [
       {
-        "code": "YV2822",
-        "name": "King Air 300",
-        "sort_order": 1,
-        "is_system": false,
-        "extra": "king_air_300"
-      },
-      {
-        "code": "YV3143",
-        "name": "PA-31T",
-        "sort_order": 2,
-        "is_system": false,
-        "extra": "pa_31t"
-      },
-      {
         "code": "YV2323",
         "name": "King Air 200",
-        "sort_order": 3,
+        "sort_order": 1,
         "is_system": false,
         "extra": "king_air_200"
       },
       {
         "code": "YV2528",
         "name": "Cheyenne",
-        "sort_order": 4,
+        "sort_order": 2,
         "is_system": false,
         "extra": "cheyenne"
+      },
+      {
+        "code": "YV2822",
+        "name": "King Air 200",
+        "sort_order": 3,
+        "is_system": false,
+        "extra": "king_air_200"
       }
     ],
     "flight_regimes": [
@@ -777,38 +762,31 @@
     ],
     "aircraft_sheets": [
       {
-        "code": "YV2822",
-        "name": "YV2822",
-        "extra": "{\"regime\":\"rav_91\",\"serial\":\"FA122\",\"year\":\"1987\",\"pax\":\"8 + 1 en el compartimento de carga\",\"mtow\":\"14100 lb (6395 kg)\",\"cargo\":\"510 lb (232 kg)\",\"status\":\"operational\",\"expected_return\":\"\",\"endurance\":\"5 h 30 min\",\"night_nav\":\"Instrumentación para vuelos IR\",\"captain\":\"Richard Ollarves\",\"copilot\":\"Carlos Romero\",\"certification\":\"RAV 91, en proceso para RAV 135\"}",
-        "sort_order": 1,
-        "is_system": false
-      },
-      {
-        "code": "YV3143",
-        "name": "YV3143",
-        "extra": "{\"regime\":\"rav_91\",\"serial\":\"31T-8020053\",\"year\":\"1980\",\"pax\":\"6 + 2 de los pilotos\",\"mtow\":\"9000 lb (4082 kg)\",\"cargo\":\"350 lb\",\"status\":\"operational\",\"expected_return\":\"\",\"endurance\":\"4 h 30 min\",\"night_nav\":\"Instrumentación para vuelos full IFR\",\"captain\":\"Giorgio Ramones\",\"copilot\":\"Adriano Trevisi\",\"certification\":\"RAV 91\"}",
-        "sort_order": 2,
-        "is_system": false
-      },
-      {
         "code": "YV2323",
         "name": "YV2323",
         "extra": "{\"regime\":\"rav_91\",\"serial\":\"\",\"year\":\"\",\"pax\":\"\",\"mtow\":\"\",\"cargo\":\"\",\"status\":\"operational\",\"expected_return\":\"\"}",
-        "sort_order": 3,
+        "sort_order": 1,
         "is_system": false
       },
       {
         "code": "YV2528",
         "name": "YV2528",
         "extra": "{\"regime\":\"rav_91\",\"serial\":\"\",\"year\":\"\",\"pax\":\"\",\"mtow\":\"\",\"cargo\":\"\",\"status\":\"operational\",\"expected_return\":\"\"}",
-        "sort_order": 4,
+        "sort_order": 2,
+        "is_system": false
+      },
+      {
+        "code": "YV2822",
+        "name": "YV2822",
+        "extra": "{\"regime\":\"rav_91\",\"serial\":\"\",\"year\":\"\",\"pax\":\"\",\"mtow\":\"\",\"cargo\":\"\",\"status\":\"operational\",\"expected_return\":\"\"}",
+        "sort_order": 3,
         "is_system": false
       }
     ],
     "airports": [
       {
-        "code": "SVAC",
-        "name": "SVAC · Acarigua — Oswaldo Guevara Mujica",
+        "code": "SVMI",
+        "name": "Maiquetía",
         "sort_order": 1,
         "is_system": false,
         "extra": "domestic"
@@ -821,23 +799,9 @@
         "extra": "domestic"
       },
       {
-        "code": "SVAN",
-        "name": "SVAN · Anaco",
-        "sort_order": 2,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
         "code": "SVBC",
-        "name": "SVBC · Barcelona — José Antonio Anzoátegui",
+        "name": "Barcelona",
         "sort_order": 3,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVBM",
-        "name": "SVBM · Barquisimeto — Jacinto Lara",
-        "sort_order": 4,
         "is_system": false,
         "extra": "domestic"
       },
@@ -849,268 +813,9 @@
         "extra": "domestic"
       },
       {
-        "code": "SVCP",
-        "name": "SVCP · Carúpano — José Francisco Bermúdez",
-        "sort_order": 5,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVCS",
-        "name": "SVCS · Caracas",
-        "sort_order": 6,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVCB",
-        "name": "SVCB · Ciudad Bolívar — Tomás de Heres",
-        "sort_order": 7,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVPR",
-        "name": "SVPR · Ciudad Guayana — Manuel Carlos Piar",
-        "sort_order": 8,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVCU",
-        "name": "SVCU · Cumaná — Mariscal Antonio José de Sucre",
-        "sort_order": 9,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVVG",
-        "name": "SVVG · El Vigía — Juan Pablo Pérez Alfonso",
-        "sort_order": 10,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVGI",
-        "name": "SVGI · Güiria — Almirante Cristóbal Colón",
-        "sort_order": 11,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVLF",
-        "name": "SVLF · La Fría",
-        "sort_order": 12,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVRS",
-        "name": "SVRS · Los Roques — Gran Roque",
-        "sort_order": 13,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVMI",
-        "name": "SVMI · Maiquetía — Simón Bolívar",
-        "sort_order": 14,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVBS",
-        "name": "SVBS · Maracay — Florencio Gómez",
-        "sort_order": 15,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVMC",
-        "name": "SVMC · Maracaibo — Rafael Urdaneta",
-        "sort_order": 16,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVMT",
-        "name": "SVMT · Maturín — General José Tadeo Monagas",
-        "sort_order": 17,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVMG",
-        "name": "SVMG · Margarita — Santiago Mariño",
-        "sort_order": 18,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVMD",
-        "name": "SVMD · Mérida — Alberto Carnevalli",
-        "sort_order": 19,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVJC",
-        "name": "SVJC · Paraguaná — Josefa Camejo",
-        "sort_order": 20,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVPA",
-        "name": "SVPA · Puerto Ayacucho — Cacique Aramare",
-        "sort_order": 21,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVPC",
-        "name": "SVPC · Puerto Cabello — General Bartolomé Salom",
-        "sort_order": 22,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVSR",
-        "name": "SVSR · San Fernando de Apure",
-        "sort_order": 23,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVSO",
-        "name": "SVSO · Santo Domingo del Táchira — Buenaventura Vivas",
-        "sort_order": 24,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVST",
-        "name": "SVST · San Tomé",
-        "sort_order": 25,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVSZ",
-        "name": "SVSZ · Santa Bárbara del Zulia — Miguel A. Urdaneta",
-        "sort_order": 26,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVTC",
-        "name": "SVTC · Tucupita",
-        "sort_order": 27,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVVA",
-        "name": "SVVA · Valencia — Arturo Michelena",
-        "sort_order": 28,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "SVVL",
-        "name": "SVVL · Valera — Antonio Nicolás Briceño",
-        "sort_order": 29,
-        "is_system": false,
-        "extra": "domestic"
-      },
-      {
-        "code": "TNCA",
-        "name": "TNCA · Aruba — Reina Beatrix",
-        "sort_order": 30,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "TNCB",
-        "name": "TNCB · Bonaire — Flamingo",
-        "sort_order": 31,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "TNCC",
-        "name": "TNCC · Curazao — Hato",
-        "sort_order": 32,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "KFXE",
-        "name": "KFXE · Fort Lauderdale Executive",
-        "sort_order": 33,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "SKBO",
-        "name": "SKBO · Bogotá — El Dorado",
-        "sort_order": 34,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "SKCG",
-        "name": "SKCG · Cartagena — Rafael Núñez",
-        "sort_order": 35,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "SEQM",
-        "name": "SEQM · Quito — Mariscal Sucre",
-        "sort_order": 36,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "SPZO",
-        "name": "SPZO · Cusco — Alejandro Velasco Astete",
-        "sort_order": 37,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "SBBV",
-        "name": "SBBV · Boa Vista — Atlas Brasil Cantanhede",
-        "sort_order": 38,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "SBEG",
-        "name": "SBEG · Manaus — Eduardo Gomes",
-        "sort_order": 39,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
         "code": "MDPC",
-        "name": "MDPC · Punta Cana",
-        "sort_order": 40,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "MPTO",
-        "name": "MPTO · Panamá — Tocumen",
-        "sort_order": 41,
-        "is_system": false,
-        "extra": "international"
-      },
-      {
-        "code": "MROC",
-        "name": "MROC · Alajuela — Juan Santamaría",
-        "sort_order": 42,
+        "name": "Punta Cana",
+        "sort_order": 5,
         "is_system": false,
         "extra": "international"
       }
@@ -1527,8 +1232,8 @@
           "type": "select",
           "required": false,
           "width": "half",
-          "help": "Segundo piloto. RAV 135, capítulo E.",
-          "catalog": "users:pilot",
+          "help": "Sale de la tripulación fija de la matrícula. Rol Copiloto.",
+          "catalog": "users:copilot",
           "step_code": "requirements",
           "sort_order": 33
         },
@@ -1821,6 +1526,7 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
+          "step_code": "technical",
           "sort_order": 52
         },
         {
@@ -1829,6 +1535,7 @@
           "type": "select",
           "required": false,
           "width": "half",
+          "step_code": "technical",
           "options": [
             {
               "value": "available",
@@ -1847,6 +1554,7 @@
           "type": "text",
           "required": false,
           "width": "half",
+          "step_code": "technical",
           "sort_order": 54
         },
         {
@@ -1855,6 +1563,7 @@
           "type": "textarea",
           "required": false,
           "width": "full",
+          "step_code": "technical",
           "sort_order": 55
         },
         {
@@ -1884,7 +1593,21 @@
           "sort_order": 2,
           "is_initial": false,
           "is_final": false,
-          "counts_as_committed": true
+          "counts_as_committed": true,
+          "advance_rules": [
+            {
+              "when": "step",
+              "step_code": "requirements"
+            },
+            {
+              "when": "step",
+              "step_code": "ground"
+            },
+            {
+              "when": "step",
+              "step_code": "technical"
+            }
+          ]
         },
         {
           "code": "to_sign",
@@ -1893,7 +1616,12 @@
           "sort_order": 3,
           "is_initial": false,
           "is_final": false,
-          "counts_as_committed": true
+          "counts_as_committed": true,
+          "advance_rules": [
+            {
+              "when": "all_required"
+            }
+          ]
         },
         {
           "code": "closed",
@@ -2331,7 +2059,13 @@
           "sort_order": 2,
           "is_initial": false,
           "is_final": false,
-          "counts_as_committed": true
+          "counts_as_committed": true,
+          "advance_rules": [
+            {
+              "when": "step",
+              "step_code": "report"
+            }
+          ]
         },
         {
           "code": "grounded",

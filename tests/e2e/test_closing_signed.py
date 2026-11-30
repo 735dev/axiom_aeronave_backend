@@ -111,7 +111,7 @@ class TestEachSignatureBelongsToItsRole:
         )
 
     async def test_decide_any_does_not_open_a_signature(self, ops, general):
-        # Operaciones and Gerencia General hold tickets.decide_any: still not their signature.
+        # Una firma es del rol. tickets.decide_any no la abre.
         op = await make_operation(ops)
         assert (await decide(ops, op, "sign_captain")).status_code == 403
         assert (await decide(general, op, "sign_captain")).status_code == 403
