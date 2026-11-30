@@ -13,7 +13,7 @@ class TestCatalogDefinitions:
     async def test_lists_the_catalogs_with_counts(self, admin):
         r = await admin.get(f"{API}/catalogs/")
         body = r.json()
-        assert r.status_code == 200 and isinstance(body, list) and len(body) == 17
+        assert r.status_code == 200 and isinstance(body, list) and len(body) == 18
         counts = {c["key"]: c["items_count"] for c in body}
         assert counts["aircrafts"] >= 3 and counts["airports"] >= 5 and counts["currencies"] >= 2
 
@@ -109,6 +109,38 @@ class TestCatalogItemsWrite:
             json={"catalog": "airports", "name": "Aeropuerto Nuevo", "code": code, "extra": "XYZ"},
         )
         assert r.status_code == 201 and r.json()["code"] == code and r.json()["extra"] == "XYZ"
+
+    async def test_super_admin_creates_the_day_rate(self, admin):
+        r = await admin.post(
+            ITEMS,
+            json={
+                "catalog": "daily_rates",
+                "name": "lo que sea",
+                "code": "2099-03-15",
+                "extra": '{"usd": 36.5, "eur": 40.25}',
+            },
+        )
+        item = r.json()
+        assert r.status_code == 201
+        assert item["code"] == "2099-03-15" and item["name"] == "15/03/2099"
+        assert item["extra"] == '{"usd":36.5,"eur":40.25}'
+        again = await admin.post(
+            ITEMS,
+            json={
+                "catalog": "daily_rates",
+                "name": "otra",
+                "code": "2099-03-15",
+                "extra": '{"usd": 10, "eur": 11}',
+            },
+        )
+        assert again.status_code == 422
+
+    async def test_a_rate_without_both_quotes_is_refused(self, admin):
+        r = await admin.post(
+            ITEMS,
+            json={"catalog": "daily_rates", "name": "incompleta", "code": "2099-04-01", "extra": "36"},
+        )
+        assert r.status_code == 422
 
     async def test_duplicate_code_in_same_catalog_422(self, admin, uniq):
         code = f"d{uniq()}"

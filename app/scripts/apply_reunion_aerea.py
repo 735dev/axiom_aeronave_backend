@@ -211,7 +211,7 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             label="Escalas",
             type="textarea",
             width="full",
-            help="Una escala por línea: código OACI y hora estimada. Origen y destino siguen arriba.",
+            help="Cada parada lleva aeropuerto y hora estimada. Se agregan con Añadir más.",
         ),
         "catering": _field(key="catering", label="¿Catering o pedido especial?", type="checkbox"),
         "catering_detail": _field(

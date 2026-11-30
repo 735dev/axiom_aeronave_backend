@@ -22,6 +22,11 @@ CATALOG_DEFINITIONS = (
     CatalogDefinition("units", "Unidades", "Unidades de medida para cantidades"),
     CatalogDefinition("currencies", "Monedas", "Monedas admitidas al registrar un gasto"),
     CatalogDefinition(
+        "daily_rates",
+        "Tasas del día",
+        "Tasa BCV en bolívares por dólar y por euro. Se usa al registrar el gasto",
+    ),
+    CatalogDefinition(
         "operation_kinds", "Tipos de operación", "Llevar y esperar, dejar e irse, u otros"
     ),
     CatalogDefinition("operation_scopes", "Alcances", "Nacional o internacional"),

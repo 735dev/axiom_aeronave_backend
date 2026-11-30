@@ -58,6 +58,7 @@ from app.utils import numbering
 from app.utils.aircraft_coherence import AircraftKeys, aircraft_coherence_errors
 from app.utils.aircraft_link import align_aircraft_link
 from app.utils.crew_link import ROLE_COPILOT, ROLE_PILOT, fill_sheet_people
+from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.operation_scope import route_points, scope_for
 from app.utils.quick_log import flight_time_problem
@@ -424,11 +425,14 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             # The number frozen on the payload belonged to the previous currency.
             payload.pop(EXCHANGE_RATE_KEY, None)
             manual = None
+        stored = await self._stored_quotes(ticket_type, payload) if not blank else None
         if not blank and code == "EUR":
-            manual = await self._eur_rate(payload, manual, amount_field.key)
+            manual = await self._eur_rate(payload, manual, amount_field.key, stored)
             parent_rate = None
         elif not blank and code == "VES":
-            manual = await self._ves_rate(payload, manual, parent_rate)
+            manual = await self._ves_rate(
+                payload, manual, parent_rate, None if stored is None else stored[0]
+            )
         result = resolve_money(
             amount_value=raw_amount,
             currency=currency,
@@ -441,15 +445,36 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             raise TicketError("validation", result.error, field=amount_field.key)
         return result.money
 
-    async def _ves_rate(self, payload: dict[str, Any], manual: Any, parent_rate: Any) -> Any:
-        """Bs per USD: the expense, else the parent operation, else the official quote.
+    async def _stored_quotes(
+        self, ticket_type: TicketType, payload: dict[str, Any]
+    ) -> tuple[float, float] | None:
+        """Bolivars per USD and per EUR written for the expense date. None if that day has none."""
+        day = self._accounting_date(
+            ticket_type,
+            payload,
+            datetime.now(ZoneInfo(get_settings().BUSINESS_TIMEZONE)).date(),
+        )
+        item = await self.catalog.get_by_catalog_code(DAILY_RATES_CATALOG, day.isoformat())
+        if item is None or not item.is_active:
+            return None
+        return quotes_from_extra(item.extra)
 
-        The quote is written on the expense so the next save freezes it. A parent rate
-        already stored on an old operation is left where it is.
+    async def _ves_rate(
+        self, payload: dict[str, Any], manual: Any, parent_rate: Any, stored_usd: float | None
+    ) -> Any:
+        """Bs per USD: the expense, else the day's quote, else the parent, else official.
+
+        The quote is written on the expense so the next save freezes it. A rate already
+        stored on an old operation is used only when that day has no quote.
         """
         own = to_decimal(manual)
+        if own is not None and own > 0:
+            return manual
+        if stored_usd is not None and stored_usd > 0:
+            payload[EXCHANGE_RATE_KEY] = stored_usd
+            return stored_usd
         inherited = to_decimal(parent_rate)
-        if (own is not None and own > 0) or (inherited is not None and inherited > 0):
+        if inherited is not None and inherited > 0:
             return manual
         quote = await self._official_quote("USD")
         if quote is None:
@@ -457,11 +482,21 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         payload[EXCHANGE_RATE_KEY] = quote.rate
         return quote.rate
 
-    async def _eur_rate(self, payload: dict[str, Any], manual: Any, amount_key: str) -> Any:
+    async def _eur_rate(
+        self,
+        payload: dict[str, Any],
+        manual: Any,
+        amount_key: str,
+        stored: tuple[float, float] | None,
+    ) -> Any:
         """Euros per one dollar. A failed official read is refused; nothing is invented."""
         frozen = to_decimal(manual)
         if frozen is not None and frozen > 0:
             return manual
+        if stored is not None:
+            per_base = eur_per_usd(Decimal(str(stored[0])), Decimal(str(stored[1])))
+            payload[EXCHANGE_RATE_KEY] = float(per_base)
+            return per_base
         usd = await self._official_quote("USD")
         eur = await self._official_quote("EUR")
         if usd is None or eur is None:

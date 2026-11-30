@@ -1051,7 +1051,7 @@
           "type": "textarea",
           "required": false,
           "width": "full",
-          "help": "Una escala por línea: código OACI y hora estimada. Origen y destino siguen arriba.",
+          "help": "Cada parada lleva aeropuerto y hora estimada. Se agregan con Añadir más.",
           "edit_permission": "operations.instruction",
           "sort_order": 16
         },

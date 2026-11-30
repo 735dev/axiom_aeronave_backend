@@ -78,6 +78,23 @@ class TestShape:
         await make_expense(pilot, op, amount=400, currency="VES")
         assert (await totals(ops, parent_id=op["id"]))["pending_base"] == 4
 
+    async def test_the_day_rate_values_a_bolivar_expense(self, admin):
+        day = "2099-06-20"
+        created = await admin.post(
+            f"{API}/catalog-items/",
+            json={
+                "catalog": "daily_rates",
+                "name": "tasa",
+                "code": day,
+                "extra": '{"usd": 50, "eur": 55}',
+            },
+        )
+        assert created.status_code == 201, created.text
+        op = await make_operation(admin)
+        expense = await make_expense(admin, op, amount=400, currency="VES", expense_date=day)
+        assert expense["payload"]["exchange_rate"] == 50
+        assert expense["money"]["amount_base"] == 8
+
 
 class TestStatesAreKeptApart:
     async def test_open_expense_is_pending(self, ops, pilot):
