@@ -60,7 +60,7 @@ CATALOG_DEFINITIONS = (
     CatalogDefinition(
         "airports",
         "Aeropuertos",
-        "Cada aeropuerto es nacional o internacional. El alcance del vuelo sale de la ruta",
+        "Nacional o internacional, y si la torre es controlada. El no controlado pide permiso INAC",
     ),
     CatalogDefinition("fbos", "FBO", "Operadores de apoyo en tierra (FBO) con los que se trabaja"),
     CatalogDefinition(

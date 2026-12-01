@@ -135,6 +135,25 @@ class TestCatalogItemsWrite:
         )
         assert again.status_code == 422
 
+    async def test_sync_stores_then_replaces_the_day(self, admin):
+        import json
+
+        first = await admin.post(f"{API}/exchange-rate/sync/")
+        assert first.status_code == 200, first.text
+        saved = first.json()
+        edited = await admin.patch(
+            f"{ITEMS}{saved['id']}/",
+            json={"extra": '{"usd": 10, "eur": 11}'},
+        )
+        assert edited.status_code == 200
+        again = await admin.post(f"{API}/exchange-rate/sync/")
+        body = again.json()
+        assert again.status_code == 200 and body["created"] is False and body["id"] == saved["id"]
+        assert json.loads(body["extra"]) == {"usd": 100.0, "eur": 110.0}
+
+    async def test_a_pilot_cannot_sync_the_day(self, pilot):
+        assert (await pilot.post(f"{API}/exchange-rate/sync/")).status_code == 403
+
     async def test_a_rate_without_both_quotes_is_refused(self, admin):
         r = await admin.post(
             ITEMS,

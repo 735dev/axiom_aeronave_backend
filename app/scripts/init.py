@@ -128,6 +128,7 @@ async def _seed_roles(
                 "is_active": True,
                 "has_all_permissions": wanted == SEED_ALL_PERMISSIONS
                 or item["code"] == SUPERUSER_ROLE_CODE,
+                "sees_full_ticket": bool(item.get("sees_full_ticket", True)),
             },
             granted,
         )

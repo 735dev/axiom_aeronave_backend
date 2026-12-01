@@ -14,6 +14,7 @@ from app.repositories.attachment import AttachmentRepository
 from app.repositories.audit_trail import AuditEventRepository
 from app.repositories.business_rule import BusinessRuleRepository
 from app.repositories.catalog import CatalogItemRepository
+from app.repositories.client import ClientRepository, PersonRepository
 from app.repositories.health import HealthRepository
 from app.repositories.module import ModuleRepository
 from app.repositories.notification import NotificationRepository
@@ -138,7 +139,12 @@ def _ticket_collaborators(db: AsyncSession) -> dict:
 
 
 def get_ticket_service(request: Request, db: AsyncSession = Depends(get_db)) -> TicketService:
-    return TicketService(TicketRepository(db), request=request, **_ticket_collaborators(db))
+    return TicketService(
+        TicketRepository(db),
+        request=request,
+        clients=ClientRepository(db),
+        **_ticket_collaborators(db),
+    )
 
 
 def get_ticket_totals_service(
@@ -157,8 +163,23 @@ def get_closing_service(request: Request, db: AsyncSession = Depends(get_db)) ->
 
 def get_passenger_service(request: Request, db: AsyncSession = Depends(get_db)) -> PassengerService:
     return PassengerService(
-        TicketPassengerRepository(db), request=request, supports=TicketSupportRepository(db)
+        TicketPassengerRepository(db),
+        request=request,
+        supports=TicketSupportRepository(db),
+        persons=PersonRepository(db),
     )
+
+
+def get_client_service(request: Request, db: AsyncSession = Depends(get_db)) -> "ClientService":
+    from app.services.client_service import ClientService
+
+    return ClientService(ClientRepository(db), request=request)
+
+
+def get_person_service(request: Request, db: AsyncSession = Depends(get_db)) -> "PersonService":
+    from app.services.person_service import PersonService
+
+    return PersonService(PersonRepository(db), request=request, clients=ClientRepository(db))
 
 
 def get_reconciliation_service(

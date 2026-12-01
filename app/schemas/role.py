@@ -15,6 +15,7 @@ class RoleRead(BaseModel):
     description: str | None = None
     is_system: bool
     is_active: bool
+    sees_full_ticket: bool = True
     permissions: list[str] = []
     users_count: int = 0
 
@@ -34,6 +35,7 @@ class RoleCreate(RequestModel):
     name: str = Field(min_length=3, max_length=120)
     description: OptionalText = Field(default=None, max_length=2000)
     permissions: list[str] = Field(default_factory=list, max_length=500)
+    sees_full_ticket: bool = True
 
 
 class RoleUpdate(RequestModel):
@@ -41,3 +43,4 @@ class RoleUpdate(RequestModel):
     description: OptionalText = Field(default=None, max_length=2000)
     is_active: bool | None = None
     permissions: list[str] | None = Field(default=None, max_length=500)
+    sees_full_ticket: bool | None = None

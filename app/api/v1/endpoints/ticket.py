@@ -29,7 +29,12 @@ class TicketController(ContractController):
     schema_class = TicketRead
 
     def validation_context(self):
-        return {"permissions": self.service.principal.permissions}
+        principal = self.service.principal
+        return {
+            "permissions": principal.permissions,
+            "sees_full_ticket": principal.sees_full_ticket,
+            "role_id": principal.role_id,
+        }
 
     @router.get("/", response_model=Page[TicketRead], summary="Tickets")
     async def list_tickets(

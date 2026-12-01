@@ -103,8 +103,24 @@ async def ready_operation(api: Api, **payload) -> dict:
     return op
 
 
+async def _administration(api: Api) -> Api:
+    session = Api(api.app)
+    response = await session.login("admin@transvalor.com")
+    assert response.status_code == 200, response.text
+    return Api(api.app, session.ip, response.json()["token"])
+
+
 async def close_operation(api: Api, op: dict | str):
-    return await patch(api, op, status_code="closed")
+    """The counting close belongs to Administración.
+
+    A caller that only arranges the expediente does not hold `operations.seal`.
+    This helper seals with Administración in that case, so the older checks
+    (signatures, steps, receipts) still run as the person who may close.
+    """
+    me = await api.get(f"{API}/auth/me/")
+    held = set(me.json().get("permissions") or []) if me.status_code == 200 else set()
+    actor = api if "operations.seal" in held else await _administration(api)
+    return await patch(actor, op, status_code="closed")
 
 
 async def closed_operation(api: Api) -> dict:

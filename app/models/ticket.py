@@ -35,6 +35,7 @@ from sqlalchemy.orm import Mapped, column_property, deferred, mapped_column, rel
 from app.models.access import AppUser, Role
 from app.models.attachment import TicketAttachment  # noqa: F401  (relationship target)
 from app.models.base import UUID_TYPE, Base, IdMixin, TimestampMixin
+from app.models.client import Client
 
 JSON_LIST_DEFAULT = text("'[]'::jsonb")
 JSON_OBJECT_DEFAULT = text("'{}'::jsonb")
@@ -226,6 +227,9 @@ class Ticket(IdMixin, TimestampMixin, Base):
     # Promoted from the payload because reports and numbering query them.
     accounting_date: Mapped[date] = mapped_column(Date, nullable=False)
     aircraft_code: Mapped[str | None] = mapped_column(String(60))
+    client_id: Mapped[UUID | None] = mapped_column(
+        UUID_TYPE, ForeignKey("client.id", ondelete="SET NULL"), index=True
+    )
 
     # Money, frozen at the first resolution (see app/utils/money.py).
     amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
@@ -243,6 +247,7 @@ class Ticket(IdMixin, TimestampMixin, Base):
     authorization: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     type: Mapped[TicketType] = relationship(TicketType, lazy="selectin")
+    client: Mapped[Client | None] = relationship(Client, lazy="selectin")
     status: Mapped[TicketTypeStatus] = relationship(TicketTypeStatus, lazy="selectin")
     decisions: Mapped[list["TicketDecision"]] = relationship(
         "TicketDecision",

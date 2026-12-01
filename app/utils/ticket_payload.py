@@ -245,5 +245,33 @@ def hide_restricted(
     return {k: v for k, v in payload.items() if k not in hidden}
 
 
+def visible_payload(
+    payload: Mapping[str, Any],
+    fields: Iterable[Any],
+    held: frozenset[str],
+    *,
+    sees_full: bool = True,
+    own_steps: set[str] | None = None,
+) -> dict[str, Any]:
+    """What this role may read.
+
+    A role that does not see the whole ticket keeps its own steps, the fields it may edit,
+    and the system fields that nobody types. The route and the other roles' answers stay out.
+    """
+    hidden = {f.key for f in fields if f.view_permission and f.view_permission not in held}
+    if not sees_full:
+        own = own_steps or set()
+        for field in fields:
+            step = (getattr(field, "step_code", None) or "").strip()
+            if step and step in own:
+                continue
+            if getattr(field, "edit_permission", None) and field.edit_permission in held:
+                continue
+            if not step and not getattr(field, "edit_permission", None):
+                continue
+            hidden.add(field.key)
+    return {k: v for k, v in payload.items() if k not in hidden}
+
+
 def missing_labels(errors: Mapping[str, str], labels: Mapping[str, str]) -> list[str]:
     return [labels.get(k, k) for k, m in errors.items() if m == REQUIRED_MESSAGE]

@@ -18,6 +18,7 @@ def person(tag: str, n: int, passport: str | None = None) -> dict:
         "full_name": f"Pasajera {tag} {n}",
         "document": f"V{abs(hash((tag, n))) % 10**8:08d}",
         "nationality": "VE",
+        "birth_date": "1990-01-01",
     }
     if passport:
         data["passport_file_id"] = passport

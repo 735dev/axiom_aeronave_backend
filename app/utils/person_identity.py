@@ -1,0 +1,98 @@
+"""Identity rules for a client and for a person on a manifest.
+
+A national person is identified by cédula. A foreign person needs a passport number.
+An international operation also needs the passport number and its expiry for every
+person, including nationals. The directory does not know the flight, so expiry stays
+optional there.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from app.utils.passengers import normalize_document
+
+KIND_NATURAL = "natural"
+KIND_LEGAL = "legal"
+DOC_CEDULA = "cedula"
+DOC_RIF = "rif"
+DOC_PASSPORT = "passport"
+
+
+def person_document_key(document: str | None, passport_number: str | None) -> str:
+    """Comparable identity: the cédula when there is one, otherwise the passport."""
+    return normalize_document(document or "") or normalize_document(passport_number or "")
+
+
+def client_document_key(document_type: str, document_number: str) -> str:
+    return f"{document_type}:{normalize_document(document_number)}"
+
+
+def manifest_issue(
+    *,
+    full_name: str,
+    nationality: str | None,
+    birth_date: date | None,
+    is_foreign: bool,
+    document: str | None,
+    passport_number: str | None,
+    passport_expires_on: date | None,
+    international: bool,
+) -> str | None:
+    if not (full_name or "").strip():
+        return "Cada persona necesita nombre."
+    if not (nationality or "").strip():
+        return "Cada persona necesita nacionalidad."
+    if birth_date is None:
+        return "Cada persona necesita fecha de nacimiento."
+    cedula = (document or "").strip()
+    passport = (passport_number or "").strip()
+    if not is_foreign and not cedula:
+        return "Una persona nacional necesita cédula."
+    if is_foreign and not passport:
+        return "Una persona extranjera necesita número de pasaporte."
+    if international and not passport:
+        return "En un vuelo internacional cada persona necesita número de pasaporte."
+    if international and passport_expires_on is None:
+        return "En un vuelo internacional cada persona necesita la fecha de vencimiento del pasaporte."
+    if not person_document_key(cedula, passport):
+        return "Cada persona necesita cédula o pasaporte."
+    return None
+
+
+def directory_issue(**kwargs: object) -> str | None:
+    """Same person rules, without a flight: passport expiry is not required."""
+    return manifest_issue(**kwargs, international=False)  # type: ignore[arg-type]
+
+
+def prepare_client(
+    *,
+    kind: str,
+    document_type: str,
+    document_number: str,
+    passport_number: str | None,
+) -> tuple[str | None, dict[str, str | None]]:
+    """Returns (error, cleaned). A legal client is a RIF and has no passport."""
+    number = (document_number or "").strip()
+    passport = (passport_number or "").strip() or None
+    if kind == KIND_LEGAL:
+        if document_type != DOC_RIF:
+            return "Un cliente jurídico se identifica con RIF.", {}
+        if passport:
+            return "Un cliente jurídico no lleva pasaporte.", {}
+        passport = None
+    elif kind == KIND_NATURAL:
+        if document_type not in (DOC_CEDULA, DOC_PASSPORT):
+            return "Una persona natural se identifica con cédula o pasaporte.", {}
+        if document_type == DOC_PASSPORT:
+            passport = passport or number
+    else:
+        return "El tipo de cliente debe ser natural o jurídico.", {}
+    if not number or not normalize_document(number):
+        return "Indica el número de documento.", {}
+    return None, {
+        "kind": kind,
+        "document_type": document_type,
+        "document_number": number,
+        "passport_number": passport,
+    }

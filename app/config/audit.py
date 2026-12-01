@@ -33,6 +33,8 @@ class AuditEntity(StrEnum):
     NOTIFICATION = "notification"
     AUDIT = "audit"
     PASSENGER = "passenger"
+    CLIENT = "client"
+    PERSON = "person"
 
 
 # Singular noun with article, used to compose the Spanish summary of a diff.
@@ -48,6 +50,8 @@ ENTITY_SUBJECT = {
     AuditEntity.NOTIFICATION: "el aviso",
     AuditEntity.AUDIT: "la bitácora",
     AuditEntity.PASSENGER: "el pasajero",
+    AuditEntity.CLIENT: "el cliente",
+    AuditEntity.PERSON: "la persona",
 }
 
 SYSTEM_ACTOR_ID = "system"

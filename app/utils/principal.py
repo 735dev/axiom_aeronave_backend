@@ -24,6 +24,8 @@ class Principal:
     must_change_password: bool = False
     #: Catalog code of the person's base (caracas, charallave, …). Empty when unset.
     location: str | None = None
+    #: The role reads every field of a ticket, including the route and the people on board.
+    sees_full_ticket: bool = True
 
 
 def current_principal(request: Request) -> Principal:

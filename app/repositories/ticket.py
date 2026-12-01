@@ -164,6 +164,26 @@ class TicketRepository(AuditedRepository[Ticket]):
         ).returning(TicketCounter.last_value)
         return int((await self.session.execute(insert)).scalar_one())
 
+    async def open_reservation(
+        self,
+        aircraft: str,
+        day: str,
+        exclude_id: Any | None,
+    ) -> list[Ticket]:
+        """Open operations of this tail on this calendar day. The hour is compared outside."""
+        query = (
+            select(Ticket)
+            .join(TicketTypeStatus, Ticket.status_id == TicketTypeStatus.id)
+            .where(
+                Ticket.aircraft_code == aircraft,
+                Ticket.payload["date"].astext == day,
+                TicketTypeStatus.is_final.is_(False),
+            )
+        )
+        if exclude_id is not None:
+            query = query.where(Ticket.id != exclude_id)
+        return list((await self.session.execute(query)).scalars().all())
+
     # --- audit expansion of the payload -----------------------------------------------
 
     def _expand_payload(self, changes: list[dict[str, Any]], obj: Ticket) -> list[dict[str, Any]]:

@@ -18,8 +18,13 @@ class PassengerBody(RequestModel):
     """What a client may set. The comparable forms and the position are the server's."""
 
     full_name: str = Field(min_length=1, max_length=PASSENGER_NAME_MAX)
-    document: str = Field(min_length=1, max_length=PASSENGER_DOCUMENT_MAX)
-    nationality: OptionalText = Field(default=None, max_length=PASSENGER_NATIONALITY_MAX)
+    document: str = Field(default="", max_length=PASSENGER_DOCUMENT_MAX)
+    nationality: str = Field(min_length=1, max_length=PASSENGER_NATIONALITY_MAX)
+    birth_date: date
+    is_foreign: bool = False
+    passport_number: OptionalText = Field(default=None, max_length=PASSENGER_DOCUMENT_MAX)
+    passport_expires_on: date | None = None
+    person_id: UUID | None = None
     passport_file_id: UUID | None = None
     is_minor: bool = False
     has_disability: bool = False
@@ -36,6 +41,11 @@ class PassengerRead(BaseModel):
     full_name: str
     document: str
     nationality: str | None = None
+    birth_date: date | None = None
+    is_foreign: bool = False
+    passport_number: str | None = None
+    passport_expires_on: date | None = None
+    person_id: UUID | None = None
     passport_file_id: UUID | None = None
     is_minor: bool = False
     has_disability: bool = False

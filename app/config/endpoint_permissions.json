@@ -45,6 +45,13 @@
     "access": "authenticated",
     "description": "Official Bs/USD rate proposed when creating an operation; 503 when the source is down."
   },
+  "POST /api/v1/exchange-rate/sync/": {
+    "access": "permission",
+    "permissions": [
+      "catalogs.manage"
+    ],
+    "description": "Super admin looks up the official dollar and euro quotes and stores or replaces today's pair."
+  },
   "GET /api/v1/modules/": {
     "access": "authenticated",
     "description": "Every session builds its menu from this list."
@@ -214,9 +221,10 @@
   "PATCH /api/v1/tickets/{id}/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "tickets.edit",
+      "operations.request"
     ],
-    "description": "Per-type permission checked in the service against the ticket type.",
+    "description": "Edit is per type. operations.request may correct only the client request on an operation.",
     "prefix_match": true
   },
   "GET /api/v1/tickets/{id}/history/": {
@@ -475,6 +483,46 @@
       "passengers.view"
     ],
     "description": "Cross-operation people lookup, granted per role. Scope is still applied in the query by the types the caller may view; none readable is a 404."
+  },
+  "GET /api/v1/clients/": {
+    "access": "permission",
+    "permissions": ["clients.view"],
+    "description": "Client directory. Operaciones can read it to attach a client to an operation."
+  },
+  "POST /api/v1/clients/": {
+    "access": "permission",
+    "permissions": ["clients.manage"],
+    "description": "Create a client. Gerencia General and Administración."
+  },
+  "GET /api/v1/clients/{id}/": {
+    "access": "permission",
+    "permissions": ["clients.view"],
+    "description": "One client."
+  },
+  "PATCH /api/v1/clients/{id}/": {
+    "access": "permission",
+    "permissions": ["clients.manage"],
+    "description": "Update a client."
+  },
+  "GET /api/v1/persons/": {
+    "access": "permission",
+    "permissions": ["persons.view"],
+    "description": "People linked to clients. Visible to Operaciones."
+  },
+  "POST /api/v1/persons/": {
+    "access": "permission",
+    "permissions": ["persons.manage"],
+    "description": "Create a person in a client's directory."
+  },
+  "GET /api/v1/persons/{id}/": {
+    "access": "permission",
+    "permissions": ["persons.view"],
+    "description": "One person."
+  },
+  "PATCH /api/v1/persons/{id}/": {
+    "access": "permission",
+    "permissions": ["persons.manage"],
+    "description": "Update a person."
   },
   "GET /api/v1/reconciliation/": {
     "access": "permission",

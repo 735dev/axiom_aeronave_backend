@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import UUID_TYPE, Base, IdMixin, TimestampMixin
@@ -21,6 +21,13 @@ class TicketPassenger(IdMixin, TimestampMixin, Base):
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     document: Mapped[str] = mapped_column(String(40), nullable=False)
     nationality: Mapped[str | None] = mapped_column(String(60))
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    is_foreign: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    passport_number: Mapped[str | None] = mapped_column(String(40))
+    passport_expires_on: Mapped[date | None] = mapped_column(Date)
+    person_id: Mapped[UUID | None] = mapped_column(
+        UUID_TYPE, ForeignKey("person.id", ondelete="SET NULL")
+    )
     is_minor: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     has_disability: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     needs_wheelchair: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

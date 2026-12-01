@@ -6,9 +6,8 @@ The seed never overwrites what already exists. Run once per database (harmless t
 1. creates the permission `passengers.view` when missing;
 2. points the menu entry `passengers` at it (only while it still uses `tickets.view`:
    a later edit made in the roles screen is respected);
-3. grants it to `avsec`. Gerencia de Operaciones does not consult people across
-   operations: the script removes `passengers.view` from `operations` when that grant
-   is still there. Any other role gets it from the roles screen.
+3. grants it to operations, pilot, copilot and admin (the 30 Nov 2026 manifest rule).
+   Removes it from avsec. Gerencia General does not receive it.
 """
 
 from __future__ import annotations
@@ -33,10 +32,9 @@ logger = logging.getLogger(__name__)
 PERMISSION = "passengers.view"
 MODULE = "passengers"
 OLD_MENU_PERMISSION = "tickets.view"
-GRANTED_ROLES = ("avsec",)
-# Operaciones carga el manifiesto de su operación. La búsqueda entre operaciones
-# es del superusuario (tiene todos los permisos) y de quien se lo asignen en Roles.
-REVOKED_ROLES = ("operations",)
+GRANTED_ROLES = ("operations", "pilot", "copilot", "admin")
+# Nombre y cédula del manifiesto: no AVSEC, no Gerencia General, no tierra, no mantenimiento.
+REVOKED_ROLES = ("avsec", "executive", "ground", "maintenance")
 
 
 async def run_upgrade(session: AsyncSession) -> SeedReport:

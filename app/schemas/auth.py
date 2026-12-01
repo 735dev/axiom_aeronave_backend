@@ -49,6 +49,7 @@ class SessionUser(BaseModel):
     location: str | None = None
     has_signature: bool = False
     must_change_password: bool = False
+    sees_full_ticket: bool = True
 
     model_config = ConfigDict(from_attributes=True)
 

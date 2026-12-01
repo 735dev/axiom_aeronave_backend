@@ -8,8 +8,18 @@ from tests.e2e.conftest import API
 from tests.e2e.tickets_support import make_expense, make_operation, ticket_url
 
 ZERO = "00000000-0000-0000-0000-000000000000"
-MARIA = {"full_name": "María José Pérez", "document": "V-12.345.678", "nationality": "VE"}
-JUAN = {"full_name": "Juan Rodríguez", "document": "E 87.654.321"}
+MARIA = {
+    "full_name": "María José Pérez",
+    "document": "V-12.345.678",
+    "nationality": "VE",
+    "birth_date": "1990-03-14",
+}
+JUAN = {
+    "full_name": "Juan Rodríguez",
+    "document": "E 87.654.321",
+    "nationality": "CO",
+    "birth_date": "1988-07-02",
+}
 
 
 def tag() -> str:
@@ -21,6 +31,8 @@ def person(name: str | None = None, number: str | None = None, **extra) -> dict:
     return {
         "full_name": name or f"Pasajero {tag()}",
         "document": number or f"V{uuid.uuid4().int % 10**9:09d}",
+        "nationality": "VE",
+        "birth_date": "1990-01-01",
         **extra,
     }
 
@@ -55,7 +67,7 @@ class TestManifest:
         assert r.status_code == 200
         saved = r.json()
         assert [p["full_name"] for p in saved] == ["María José Pérez", "Juan Rodríguez"]
-        assert saved[0]["nationality"] == "VE" and saved[1]["nationality"] is None
+        assert saved[0]["nationality"] == "VE" and saved[1]["nationality"] == "CO"
         assert all(p["id"] and p["passport_file_id"] is None for p in saved)
 
     async def test_each_person_keeps_minor_disability_wheelchair_and_permit(self, ops):
@@ -222,13 +234,12 @@ class TestManifest:
 
 
 class TestManifestPermissions:
-    async def test_a_viewer_may_read_but_not_write(self, new_account, ops):
+    async def test_seeing_the_ticket_does_not_show_the_manifest(self, new_account, ops):
         viewer, _, _ = await new_account(["tickets.view.operation"])
         op = await make_operation(ops)
         await put(ops, op, [MARIA])
-        assert len(await manifest(viewer, op)) == 1
-        r = await put(viewer, op, [JUAN])
-        assert r.status_code == 403
+        assert (await viewer.get(ticket_url(op, "passengers/"))).status_code == 403
+        assert (await put(viewer, op, [JUAN])).status_code == 403
         assert len(await manifest(ops, op)) == 1
 
     async def test_a_role_that_cannot_view_operations_gets_404(self, new_account, ops):
@@ -345,10 +356,10 @@ class TestSearch:
 
 
 class TestWhoMaySearch:
-    """Looking people up across operations is granted per role. Operaciones does not have it."""
+    """The manifest search belongs to operations, pilots and administration."""
 
-    async def test_operaciones_cannot_search_across_operations(self, ops):
-        assert (await search(ops, "maria")).status_code == 403
+    async def test_operaciones_can_search_across_operations(self, ops):
+        assert (await search(ops, "maria")).status_code == 200
 
     async def test_reading_tickets_is_not_enough_to_search_people(self, new_account):
         api, _, _ = await new_account(["tickets.view"])
@@ -366,8 +377,8 @@ class TestWhoMaySearch:
         api, _, _ = await new_account(["passengers.view"])
         assert (await search(api, "maria")).status_code == 404
 
-    async def test_the_pilot_role_does_not_have_it_by_default(self, pilot):
-        assert (await search(pilot, "maria")).status_code == 403
+    async def test_the_pilot_can_search_the_manifest(self, pilot):
+        assert (await search(pilot, "maria")).status_code == 200
 
 
 class TestWildcardAndInjectionAbuse:

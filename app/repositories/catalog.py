@@ -82,6 +82,12 @@ class CatalogItemRepository(AuditedRepository[CatalogItem]):
         )
         return {code: extra for code, extra in (await self.session.execute(query)).all()}
 
+    async def active_controls(self, catalog: str) -> dict[str, str | None]:
+        query = select(CatalogItem.code, CatalogItem.control).where(
+            CatalogItem.catalog == catalog, CatalogItem.is_active.is_(True)
+        )
+        return {code: control for code, control in (await self.session.execute(query)).all()}
+
     async def name_of(self, catalog: str, code: str) -> str | None:
         query = select(CatalogItem.name).where(
             CatalogItem.catalog == catalog, CatalogItem.code == code

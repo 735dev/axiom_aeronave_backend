@@ -8,7 +8,7 @@ class TestModules:
         r = await pilot.get(f"{API}/modules/")
         assert r.status_code == 200
         body = r.json()
-        assert isinstance(body, list) and len(body) == 12
+        assert isinstance(body, list) and len(body) == 13
         assert {"id", "code", "name", "show_in_menu", "sort_order", "permissions_count"} <= body[
             0
         ].keys()

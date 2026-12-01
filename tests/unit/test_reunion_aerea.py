@@ -24,6 +24,40 @@ def _field(**values):
     return row
 
 
+def test_the_operation_drops_the_corrective_measure_and_opens_a_return_date():
+    from app.scripts.apply_reunion_aerea import upgrade_operation_fields
+
+    rows = {
+        "service_condition": {
+            "key": "service_condition",
+            "label": "Condición",
+            "type": "checkbox_group",
+            "sort_order": 0,
+            "options": [],
+        },
+        "return_time": {
+            "key": "return_time",
+            "label": "Retorno estimado",
+            "type": "time",
+            "sort_order": 2,
+        },
+        "corrective_measure": {
+            "key": "corrective_measure",
+            "label": "Medida correctiva",
+            "type": "textarea",
+            "sort_order": 3,
+        },
+    }
+    upgraded = upgrade_operation_fields(rows)
+    keys = [row["key"] for row in upgraded]
+    assert "corrective_measure" not in keys
+    assert keys.index("return_date") < keys.index("return_time")
+    by_key = {row["key"]: row for row in upgraded}
+    assert by_key["return_date"]["label"] == "Fecha de retorno"
+    assert by_key["return_time"]["label"] == "Hora de retorno"
+    assert by_key["return_date"]["edit_permission"] == "operations.request"
+
+
 def test_when_depends_on_a_checkbox():
     fields = normalize_fields(
         [

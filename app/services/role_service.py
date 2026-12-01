@@ -61,6 +61,7 @@ class RoleService(ProjectService[Role]):
             "is_system": False,
             "is_active": True,
             "has_all_permissions": False,
+            "sees_full_ticket": bool(data.get("sees_full_ticket", True)),
         }
         return await self.repository.create_with_permissions(values, permissions)
 
@@ -94,7 +95,11 @@ class RoleService(ProjectService[Role]):
             current = {p.code for p in role.permissions}
             self._require_held([p for p in new_permissions if p.code not in current])
 
-        scalar = {k: v for k, v in payload.items() if k in ("name", "description", "is_active")}
+        scalar = {
+            k: v
+            for k, v in payload.items()
+            if k in ("name", "description", "is_active", "sees_full_ticket")
+        }
         if "is_active" in scalar and scalar["is_active"] is None:
             raise AdminError(
                 "validation", "Este campo no admite valores vacíos.", field="is_active"

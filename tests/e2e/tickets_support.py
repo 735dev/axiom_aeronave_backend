@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import uuid
 
 from tests.e2e.conftest import API, Api
@@ -15,6 +16,9 @@ OPERATION = {
 }
 EXPENSE = {"concept": "fuel", "amount": 100, "currency": "USD"}
 TICKETS = f"{API}/tickets/"
+# The same tail, day and hour is now a real reservation. Each helper call takes its own hour
+# unless the test asked for one.
+_slots = itertools.count()
 
 
 def ticket_url(ticket: dict | str, suffix: str = "") -> str:
@@ -22,9 +26,25 @@ def ticket_url(ticket: dict | str, suffix: str = "") -> str:
     return f"{TICKETS}{ticket_id}/{suffix}"
 
 
+async def _general_manager(api: Api) -> Api:
+    """Gerencia General opens the operation. Used when the caller no longer can."""
+    session = Api(api.app)
+    response = await session.login("gerencia@transvalor.com")
+    assert response.status_code == 200, response.text
+    return Api(api.app, session.ip, response.json()["token"])
+
+
 async def make_operation(api: Api, title: str = "Vuelo de prueba", **payload) -> dict:
-    body = {"type_code": "operation", "title": title, "payload": {**OPERATION, **payload}}
+    """Creates an operation. A caller without `tickets.create.operation` is not the opener:
+    Gerencia General creates it so the rest of the test still has an expediente."""
+    slot = dict(payload)
+    if "departure_time" not in slot:
+        n = next(_slots)
+        slot["departure_time"] = f"{6 + (n // 60) % 12:02d}:{n % 60:02d}"
+    body = {"type_code": "operation", "title": title, "payload": {**OPERATION, **slot}}
     r = await api.post(TICKETS, json=body)
+    if r.status_code == 403:
+        r = await (await _general_manager(api)).post(TICKETS, json=body)
     assert r.status_code == 201, r.text
     return r.json()
 

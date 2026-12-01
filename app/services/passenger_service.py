@@ -12,10 +12,12 @@ from app.exceptions.closing import PassengerError
 from app.exceptions.tickets import TicketError
 from app.models.passenger import TicketPassenger
 from app.models.ticket import Ticket
+from app.repositories.client import PersonRepository
 from app.repositories.passenger import PassengerMatch, TicketPassengerRepository
 from app.repositories.ticket_support import TicketSupportRepository
 from app.services.base import ProjectService
-from app.utils.passengers import clean_query, document_query, fold_text, normalize_document
+from app.utils.passengers import clean_query, document_query, fold_text
+from app.utils.person_identity import manifest_issue, person_document_key
 from app.utils.ticket_access import can_edit, viewable_type_codes
 
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
@@ -24,6 +26,7 @@ NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
 class PassengerService(ProjectService[Ticket]):
     repository: TicketPassengerRepository
     supports: TicketSupportRepository
+    persons: PersonRepository
 
     async def _operation(self, id: UUID, lock: bool = False) -> Ticket:  # noqa: A002
         ticket = await (self.repository.get_locked(id) if lock else self.repository.get(id))
@@ -31,33 +34,59 @@ class PassengerService(ProjectService[Ticket]):
             raise NotFoundException("no encontrado")
         return ticket
 
+    def _may_read_people(self) -> bool:
+        # Nombre y cédula del manifiesto: operaciones, pilotos y administración.
+        # Gerencia General ve la cantidad, no la identidad. El superusuario tiene el permiso.
+        return "passengers.view" in self.principal.permissions
+
     async def manifest(self, id: UUID) -> list[TicketPassenger]:  # noqa: A002
         ticket = await self._operation(id)
+        if not self._may_read_people():
+            raise TicketError(
+                "forbidden", "No tienes permiso para ver el personal de esta operación."
+            )
         return await self.repository.manifest(ticket.id)
 
     async def replace(self, id: UUID, data: Any) -> list[TicketPassenger]:  # noqa: A002
         body = data.model_dump() if hasattr(data, "model_dump") else dict(data)
         ticket = await self._operation(id, lock=True)
+        if not self._may_read_people():
+            raise TicketError(
+                "forbidden", "No tienes permiso para ver el personal de esta operación."
+            )
         if not can_edit(self.principal.permissions, ticket.type.code):
             raise TicketError("forbidden", NO_EDIT_MESSAGE)
         if ticket.status.is_final:
             await self.repository.record_denied(ticket, "actualizar el manifiesto de")
             raise TicketError("locked", f"{ticket.code} está cerrado y no admite cambios.")
 
+        international = (ticket.payload or {}).get("scope") == "international"
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()
-        for index, item in enumerate(body["passengers"]):
+        for item in body["passengers"]:
             name = " ".join(item["full_name"].split())
-            document = item["document"].strip()
-            key = normalize_document(document)
-            if not name or not key:
-                raise PassengerError(
-                    "validation", "Cada pasajero necesita nombre y documento.", "passengers"
-                )
+            document = (item.get("document") or "").strip()
+            passport = (item.get("passport_number") or "") or None
+            if isinstance(passport, str):
+                passport = passport.strip() or None
+            problem = manifest_issue(
+                full_name=name,
+                nationality=item.get("nationality"),
+                birth_date=item.get("birth_date"),
+                is_foreign=bool(item.get("is_foreign")),
+                document=document,
+                passport_number=passport,
+                passport_expires_on=item.get("passport_expires_on"),
+                international=international,
+            )
+            if problem:
+                raise PassengerError("validation", problem, "passengers")
+            key = person_document_key(document, passport)
+            label = document or passport or ""
             if key in seen:
                 raise PassengerError(
                     "validation",
-                    f"El documento {document} está repetido en el manifiesto.",
+                    f"El documento {label} está repetido en el manifiesto.",
                     "passengers",
                 )
             seen.add(key)
@@ -70,11 +99,17 @@ class PassengerService(ProjectService[Ticket]):
                     "El pasaporte debe ser un soporte de esta operación.",
                     "passengers",
                 )
+            person_id = await self._linked_person(ticket, item, name, document, passport, key)
             rows.append(
                 {
                     "full_name": name,
                     "document": document,
-                    "nationality": item.get("nationality"),
+                    "nationality": str(item.get("nationality") or "").strip() or None,
+                    "birth_date": item.get("birth_date"),
+                    "is_foreign": bool(item.get("is_foreign")),
+                    "passport_number": passport,
+                    "passport_expires_on": item.get("passport_expires_on"),
+                    "person_id": person_id,
                     "passport_ref": reference,
                     "is_minor": bool(item.get("is_minor")),
                     "has_disability": bool(item.get("has_disability")),
@@ -85,6 +120,65 @@ class PassengerService(ProjectService[Ticket]):
                 }
             )
         return await self.repository.replace_manifest(ticket, rows)
+
+    async def _linked_person(
+        self,
+        ticket: Ticket,
+        item: dict[str, Any],
+        name: str,
+        document: str,
+        passport: str | None,
+        key: str,
+    ):
+        """A person stays in the directory only when the operation has a client.
+
+        Without a client the row lives on the manifest alone. With a client, picking an
+        existing person or typing a new one writes the same directory.
+        """
+        wanted = item.get("person_id")
+        if ticket.client_id is None:
+            if wanted is not None:
+                raise PassengerError(
+                    "validation",
+                    "Esta operación no tiene cliente: la persona queda solo en el manifiesto.",
+                    "passengers",
+                )
+            return None
+        values = {
+            "full_name": name,
+            "nationality": str(item.get("nationality") or "").strip(),
+            "birth_date": item.get("birth_date"),
+            "is_foreign": bool(item.get("is_foreign")),
+            "document": document,
+            "passport_number": passport,
+            "passport_expires_on": item.get("passport_expires_on"),
+            "name_key": fold_text(name),
+            "document_key": key,
+            "is_active": True,
+        }
+        if wanted is not None:
+            person = await self.persons.get(wanted)
+            if person is None or person.client_id != ticket.client_id:
+                raise PassengerError(
+                    "validation",
+                    "La persona no pertenece al cliente de esta operación.",
+                    "passengers",
+                )
+            other = await self.persons.by_document_key(ticket.client_id, key)
+            if other is not None and other.id != person.id:
+                raise PassengerError(
+                    "validation",
+                    "Ese cliente ya tiene otra persona con ese documento.",
+                    "passengers",
+                )
+            saved = await self.persons.apply(person, values)
+            return saved.id
+        found = await self.persons.by_document_key(ticket.client_id, key)
+        if found is not None:
+            saved = await self.persons.apply(found, values)
+            return saved.id
+        created = await self.persons.create({**values, "client_id": ticket.client_id})
+        return created.id
 
     async def search(self, query: str) -> list[PassengerMatch]:
         """Scope first: with no readable operation type the answer is 404, the same one a

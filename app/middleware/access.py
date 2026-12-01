@@ -89,6 +89,7 @@ class AccessMiddleware:
                 token_issued_at=claims.issued_at,
                 must_change_password=user.must_change_password,
                 location=user.location,
+                sees_full_ticket=bool(user.role.sees_full_ticket or user.role.has_all_permissions),
             )
         return principal, Actor(str(principal.user_id), principal.full_name, principal.role_name)
 

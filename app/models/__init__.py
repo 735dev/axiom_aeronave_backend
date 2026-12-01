@@ -12,6 +12,7 @@ from app.models.attachment import AttachmentUpload, TicketAttachment  # noqa: F4
 from app.models.audit import AuditEvent  # noqa: F401
 from app.models.base import Base  # noqa: F401
 from app.models.catalog import CatalogItem  # noqa: F401
+from app.models.client import Client, Person  # noqa: F401
 from app.models.notification import (  # noqa: F401
     Notification,
     NotificationAudience,

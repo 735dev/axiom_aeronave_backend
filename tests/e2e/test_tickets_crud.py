@@ -29,8 +29,8 @@ class TestCreateOperation:
         me = (await admin.get(f"{API}/auth/me/")).json()["user"]
         assert op["created_by_id"] == me["id"] and op["created_by"] == me["full_name"]
 
-    async def test_client_cannot_forge_creator(self, admin, ops):
-        r = await ops.post(
+    async def test_client_cannot_forge_creator(self, general):
+        r = await general.post(
             TICKETS,
             json={
                 "type_code": "operation",

@@ -79,8 +79,8 @@ class TestProgressByRole:
         op = await make_operation(ops)
         body = await closing(ops, op)
         assert sum(r["total"] for r in body["progress"]) > 0
-        # Operaciones ya dejó Planificación hecha al crear.
-        assert sum(r["done"] for r in body["progress"]) == 1
+        # Gerencia General abre el expediente. Planificación queda para Operaciones.
+        assert sum(r["done"] for r in body["progress"]) == 0
 
     async def test_a_registered_step_moves_from_pending_to_done(self, ops, admin):
         op = await make_operation(admin)
@@ -222,7 +222,9 @@ class TestBlockers:
             b["kind"] == "unresolved_child" and b["ticket_code"] == report["code"]
             for b in body["blockers"]
         )
-        assert not any(b.get("step_code") == "planning" for b in body["blockers"])
+        assert any(
+            b["kind"] == "pending_step" and b["step_code"] == "planning" for b in body["blockers"]
+        )
         assert any(
             b["kind"] == "pending_step" and b["step_code"] == "requirements"
             for b in body["blockers"]

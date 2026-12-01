@@ -11,11 +11,32 @@ from tests.e2e.conftest import API
 from tests.e2e.tickets_support import make_operation, post_expense, ticket_url
 
 
-class TestOperationsOpensOnlyOperations:
-    async def test_it_creates_an_operation_and_not_an_expense(self, ops):
-        op = await make_operation(ops)
-        refused = await post_expense(ops, op)
+class TestGeneralOpensTheOperation:
+    async def test_operations_no_longer_opens_it_and_still_cannot_open_an_expense(
+        self, ops, general
+    ):
+        refused = await ops.post(
+            f"{API}/tickets/",
+            json={"type_code": "operation", "title": "No", "payload": {"date": "2026-08-19"}},
+        )
         assert refused.status_code == 403
+        opened = await general.post(
+            f"{API}/tickets/",
+            json={
+                "type_code": "operation",
+                "title": "Requerimiento",
+                "payload": {
+                    "date": "2026-08-19",
+                    "origin": "SVMI",
+                    "destination": "PZO",
+                    "aircraft": "YV2323",
+                    "departure_time": "08:00",
+                },
+            },
+        )
+        assert opened.status_code == 201, opened.text
+        expense = await post_expense(ops, opened.json())
+        assert expense.status_code == 403
 
 
 class TestMaintenanceAnswersTechnicalReports:

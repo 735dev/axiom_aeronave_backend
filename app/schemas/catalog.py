@@ -28,6 +28,7 @@ class CatalogItemRead(BaseModel):
     code: str
     name: str
     extra: str | None = None
+    control: str | None = None
     is_system: bool
     is_active: bool
     sort_order: int
@@ -40,9 +41,11 @@ class CatalogItemCreate(RequestModel):
     name: str = Field(min_length=2, max_length=200)
     code: OptionalText = Field(default=None, max_length=CATALOG_ITEM_CODE_MAX)
     extra: OptionalText = Field(default=None, max_length=2000)
+    control: OptionalText = Field(default=None, max_length=20)
 
 
 class CatalogItemUpdate(RequestModel):
     name: str | None = Field(default=None, min_length=2, max_length=200)
     extra: OptionalText = Field(default=None, max_length=2000)
+    control: OptionalText = Field(default=None, max_length=20)
     is_active: bool | None = None

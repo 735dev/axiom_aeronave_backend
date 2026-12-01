@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from typing import Any
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
@@ -11,6 +12,7 @@ from app.utils.daily_rates import DAILY_RATES_CATALOG, normalize_daily_rate
 from app.config.notifications import ROLE_EXECUTIVE, ROLE_OPERATIONS, NotificationKind
 from app.utils.crew_link import bind_fixed_crew
 from app.exceptions.admin import AdminError
+from app.utils.airport_control import CONTROLLED, UNCONTROLLED
 from app.models.catalog import CatalogItem
 from app.repositories.catalog import CatalogItemRepository
 from app.services.base import ProjectService
@@ -177,9 +179,11 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         if await self.repository.get_by_catalog_code(catalog, code):
             raise AdminError(
                 "duplicate",
-                "Ya existe la tasa de ese día."
-                if catalog == DAILY_RATES_CATALOG
-                else "Ya existe un registro con ese código en este catálogo.",
+                (
+                    "Ya existe la tasa de ese día."
+                    if catalog == DAILY_RATES_CATALOG
+                    else "Ya existe un registro con ese código en este catálogo."
+                ),
                 field="code",
             )
         created = await self.repository.create(
@@ -188,16 +192,43 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
                 "code": code,
                 "name": name,
                 "extra": extra,
+                "control": self._control(catalog, data.get("control")),
                 "is_system": False,
                 "is_active": True,
-                "sort_order": order
-                if order is not None
-                else await self.repository.next_sort_order(catalog),
+                "sort_order": (
+                    order if order is not None else await self.repository.next_sort_order(catalog)
+                ),
             }
         )
         if catalog == SHEETS_CATALOG:
             await bind_fixed_crew(self.repository.session, created.code, created.extra)
         return created
+
+    async def save_daily_quotes(
+        self, *, day: date, usd: float, eur: float
+    ) -> tuple[CatalogItem, bool]:
+        """Create the day's BCV pair, or replace the one already stored for that date."""
+        code, name, extra, order = normalize_daily_rate(
+            day.isoformat(), json.dumps({"usd": usd, "eur": eur})
+        )
+        current = await self.repository.get_by_catalog_code(DAILY_RATES_CATALOG, code)
+        if current is None:
+            created = await self.repository.create(
+                {
+                    "catalog": DAILY_RATES_CATALOG,
+                    "code": code,
+                    "name": name,
+                    "extra": extra,
+                    "is_system": False,
+                    "is_active": True,
+                    "sort_order": order,
+                }
+            )
+            return created, True
+        updated = await self.repository.update(
+            current.id, {"name": name, "extra": extra, "is_active": True}
+        )
+        return updated, False
 
     async def update(self, id, data) -> CatalogItem:  # noqa: A002
         payload = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
@@ -212,7 +243,11 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             payload["name"] = payload["name"].strip()
         if payload.get("is_active") is False and item.is_system:
             raise AdminError("protected", "Ese registro es del sistema y no puede desactivarse.")
-        allowed = {k: v for k, v in payload.items() if k in ("name", "extra", "is_active")}
+        allowed = {
+            k: v for k, v in payload.items() if k in ("name", "extra", "is_active", "control")
+        }
+        if "control" in allowed:
+            allowed["control"] = self._control(item.catalog, allowed.get("control"))
         if item.catalog == DAILY_RATES_CATALOG and "extra" in allowed:
             _code, name, extra, _order = normalize_daily_rate(item.code, allowed.get("extra"))
             allowed["name"] = name
@@ -223,6 +258,20 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             await bind_fixed_crew(self.repository.session, updated.code, updated.extra)
             await self._aircraft_returned(updated.code, before, updated.extra)
         return updated
+
+    def _control(self, catalog: str, value: object) -> str | None:
+        if catalog != "airports":
+            return None
+        if value is None or value == "":
+            return None
+        text = str(value).strip().lower()
+        if text not in {CONTROLLED, UNCONTROLLED}:
+            raise AdminError(
+                "validation",
+                "El control del aeropuerto es «controlado» o «no controlado».",
+                field="control",
+            )
+        return text
 
     async def _aircraft_returned(self, tail: str, before: str | None, after: str | None) -> None:
         """Tell operations and general management when a tail comes back to service.

@@ -127,6 +127,30 @@
       "sort_order": 12,
       "is_system": true,
       "is_active": true
+    },
+    {
+      "code": "clients",
+      "name": "Clientes",
+      "description": "Quién contrata la operación",
+      "route": "/clientes",
+      "icon": "contact",
+      "menu_permission": "clients.view",
+      "show_in_menu": true,
+      "sort_order": 13,
+      "is_system": true,
+      "is_active": true
+    },
+    {
+      "code": "persons",
+      "name": "Personas",
+      "description": "Personas de cada cliente",
+      "route": "/personas",
+      "icon": "idcard",
+      "menu_permission": "persons.view",
+      "show_in_menu": true,
+      "sort_order": 14,
+      "is_system": true,
+      "is_active": true
     }
   ],
   "permissions": [
@@ -216,8 +240,32 @@
     },
     {
       "code": "passengers.view",
-      "name": "Consultar pasajeros de todas las operaciones",
+      "name": "Ver el manifiesto: nombre y cédula",
       "module_code": "passengers",
+      "is_system": true
+    },
+    {
+      "code": "clients.view",
+      "name": "Ver clientes",
+      "module_code": "clients",
+      "is_system": true
+    },
+    {
+      "code": "clients.manage",
+      "name": "Crear y editar clientes",
+      "module_code": "clients",
+      "is_system": true
+    },
+    {
+      "code": "persons.view",
+      "name": "Ver personas",
+      "module_code": "persons",
+      "is_system": true
+    },
+    {
+      "code": "persons.manage",
+      "name": "Crear y editar personas",
+      "module_code": "persons",
       "is_system": true
     },
     {
@@ -251,6 +299,18 @@
       "is_system": true
     },
     {
+      "code": "operations.seal",
+      "name": "Cerrar la operación",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
+      "code": "operations.request",
+      "name": "Registrar el requerimiento del cliente",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
       "code": "operations.crew",
       "name": "Registrar los datos de la tripulación",
       "module_code": "tickets",
@@ -280,7 +340,7 @@
     {
       "code": "operations",
       "name": "Gerencia de Operaciones",
-      "description": "Crea operaciones, consulta todo y firma el cierre.",
+      "description": "Completa la operación que abre Gerencia General.",
       "is_system": false,
       "permissions": [
         "tickets.view",
@@ -288,7 +348,12 @@
         "notifications.view",
         "catalogs.view",
         "analytics.view",
-        "operations.instruction"
+        "operations.instruction",
+        "clients.view",
+        "persons.view",
+        "persons.manage",
+        "operations.request",
+        "passengers.view"
       ]
     },
     {
@@ -303,7 +368,8 @@
         "notifications.view",
         "tickets.sign",
         "operations.crew",
-        "operations.ground"
+        "operations.ground",
+        "passengers.view"
       ]
     },
     {
@@ -318,7 +384,8 @@
         "notifications.view",
         "tickets.sign",
         "operations.crew",
-        "operations.ground"
+        "operations.ground",
+        "passengers.view"
       ]
     },
     {
@@ -349,7 +416,7 @@
     {
       "code": "admin",
       "name": "Administración",
-      "description": "Consulta el reporte cerrado de cada operación.",
+      "description": "Cierra la operación cuando el trabajo y las firmas están listos.",
       "is_system": false,
       "permissions": [
         "tickets.view",
@@ -357,20 +424,31 @@
         "notifications.view",
         "catalogs.view",
         "analytics.view",
-        "reconciliation.close"
+        "reconciliation.close",
+        "clients.view",
+        "clients.manage",
+        "persons.view",
+        "persons.manage",
+        "operations.seal",
+        "passengers.view"
       ]
     },
     {
       "code": "executive",
       "name": "Gerencia General",
-      "description": "Autoriza reparaciones, movilizaciones y el inicio de trabajos en aeronaves.",
+      "description": "Abre la operación con el requerimiento del cliente y autoriza el trabajo.",
       "is_system": false,
       "permissions": [
         "tickets.view",
         "tickets.decide_any",
         "notifications.view",
         "analytics.view",
-        "tickets.sign"
+        "tickets.sign",
+        "clients.view",
+        "clients.manage",
+        "persons.view",
+        "persons.manage",
+        "operations.request"
       ]
     },
     {
@@ -384,13 +462,12 @@
         "notifications.view",
         "catalogs.view",
         "tickets.sign",
-        "passengers.view",
         "operations.avsec"
       ]
     }
   ],
   "role_type_grants": {
-    "operations": [
+    "executive": [
       "tickets.create.operation"
     ],
     "maintenance": [
@@ -721,6 +798,20 @@
         "extra": "piper",
         "sort_order": 2,
         "is_system": false
+      },
+      {
+        "code": "king_air_300",
+        "name": "King Air 300",
+        "extra": "beechcraft",
+        "sort_order": 3,
+        "is_system": false
+      },
+      {
+        "code": "pa_31t",
+        "name": "PA-31T",
+        "extra": "piper",
+        "sort_order": 4,
+        "is_system": false
       }
     ],
     "aircrafts": [
@@ -740,10 +831,17 @@
       },
       {
         "code": "YV2822",
-        "name": "King Air 200",
+        "name": "King Air 300",
         "sort_order": 3,
         "is_system": false,
-        "extra": "king_air_200"
+        "extra": "king_air_300"
+      },
+      {
+        "code": "YV3143",
+        "name": "PA-31T",
+        "sort_order": 4,
+        "is_system": false,
+        "extra": "pa_31t"
       }
     ],
     "flight_regimes": [
@@ -778,8 +876,15 @@
       {
         "code": "YV2822",
         "name": "YV2822",
-        "extra": "{\"regime\":\"rav_91\",\"serial\":\"\",\"year\":\"\",\"pax\":\"\",\"mtow\":\"\",\"cargo\":\"\",\"status\":\"operational\",\"expected_return\":\"\"}",
+        "extra": "{\"regime\":\"rav_91\",\"serial\":\"FA122\",\"year\":\"1987\",\"pax\":\"8 + 1 en el compartimento de carga\",\"mtow\":\"14100 lb (6395 kg)\",\"cargo\":\"510 lb (232 kg)\",\"status\":\"operational\",\"expected_return\":\"\",\"endurance\":\"5 h 30 min\",\"night_nav\":\"Instrumentación para vuelos IR\",\"captain\":\"Richard Ollarves\",\"copilot\":\"Carlos Romero\",\"certification\":\"RAV 91, en proceso para RAV 135\"}",
         "sort_order": 3,
+        "is_system": false
+      },
+      {
+        "code": "YV3143",
+        "name": "YV3143",
+        "extra": "{\"regime\":\"rav_91\",\"serial\":\"31T-8020053\",\"year\":\"1980\",\"pax\":\"6 + 2 de los pilotos\",\"mtow\":\"9000 lb (4082 kg)\",\"cargo\":\"350 lb\",\"status\":\"operational\",\"expected_return\":\"\",\"endurance\":\"4 h 30 min\",\"night_nav\":\"Instrumentación para vuelos full IFR\",\"captain\":\"Giorgio Ramones\",\"copilot\":\"Adriano Trevisi\",\"certification\":\"RAV 91\"}",
+        "sort_order": 4,
         "is_system": false
       }
     ],
@@ -802,6 +907,20 @@
         "code": "SVBC",
         "name": "Barcelona",
         "sort_order": 3,
+        "is_system": false,
+        "extra": "domestic"
+      },
+      {
+        "code": "SVAN",
+        "name": "Anaco",
+        "sort_order": 6,
+        "is_system": false,
+        "extra": "domestic"
+      },
+      {
+        "code": "SVPM",
+        "name": "Paramillo",
+        "sort_order": 7,
         "is_system": false,
         "extra": "domestic"
       },
@@ -861,26 +980,6 @@
       "is_system": true,
       "fields": [
         {
-          "key": "date",
-          "label": "Fecha",
-          "type": "date",
-          "required": true,
-          "width": "half",
-          "role": "accounting_date",
-          "edit_permission": "operations.instruction",
-          "sort_order": 1
-        },
-        {
-          "key": "control_number",
-          "label": "Número de control TVOA",
-          "type": "text",
-          "required": false,
-          "width": "half",
-          "help": "Asignado automáticamente por el sistema.",
-          "read_only": true,
-          "sort_order": 2
-        },
-        {
           "key": "aircraft",
           "label": "Matrícula",
           "type": "select",
@@ -888,8 +987,8 @@
           "width": "half",
           "catalog": "aircrafts",
           "role": "aircraft",
-          "edit_permission": "operations.instruction",
-          "sort_order": 3
+          "edit_permission": "operations.request",
+          "sort_order": 1
         },
         {
           "key": "aircraft_brand",
@@ -901,7 +1000,7 @@
           "role": "aircraft_brand",
           "read_only": true,
           "help": "Sale de la matrícula. No se vuelve a escribir.",
-          "sort_order": 4
+          "sort_order": 2
         },
         {
           "key": "aircraft_model",
@@ -914,7 +1013,17 @@
           "depends_on": "aircraft_brand",
           "read_only": true,
           "help": "Sale de la matrícula. No se vuelve a escribir.",
-          "sort_order": 5
+          "sort_order": 3
+        },
+        {
+          "key": "control_number",
+          "label": "Número de control TVOA",
+          "type": "text",
+          "required": false,
+          "width": "half",
+          "help": "Asignado automáticamente por el sistema.",
+          "read_only": true,
+          "sort_order": 4
         },
         {
           "key": "regime",
@@ -924,8 +1033,8 @@
           "width": "half",
           "catalog": "flight_regimes",
           "help": "Al elegir la matrícula queda el régimen de esa aeronave. Taxi aéreo solo lista las matrículas habilitadas para ese régimen.",
-          "edit_permission": "operations.instruction",
-          "sort_order": 6
+          "edit_permission": "operations.request",
+          "sort_order": 5
         },
         {
           "key": "kind",
@@ -934,8 +1043,8 @@
           "required": false,
           "width": "half",
           "catalog": "operation_kinds",
-          "edit_permission": "operations.instruction",
-          "sort_order": 7
+          "edit_permission": "operations.request",
+          "sort_order": 6
         },
         {
           "key": "service_type",
@@ -944,15 +1053,15 @@
           "required": false,
           "width": "half",
           "catalog": "service_types",
-          "edit_permission": "operations.instruction",
-          "sort_order": 8
+          "edit_permission": "operations.request",
+          "sort_order": 7
         },
         {
           "key": "service_condition",
           "label": "Condición",
           "type": "checkbox_group",
           "required": false,
-          "width": "half",
+          "width": "full",
           "options": [
             {
               "value": "round_trip",
@@ -975,46 +1084,9 @@
               "label": "Pernocta"
             }
           ],
-          "edit_permission": "operations.instruction",
-          "sort_order": 9
-        },
-        {
-          "key": "origin",
-          "label": "Origen",
-          "type": "select",
-          "required": true,
-          "width": "half",
-          "catalog": "airports",
-          "edit_permission": "operations.instruction",
-          "sort_order": 10
-        },
-        {
-          "key": "destination",
-          "label": "Destino",
-          "type": "select",
-          "required": true,
-          "width": "half",
-          "catalog": "airports",
-          "edit_permission": "operations.instruction",
-          "sort_order": 11
-        },
-        {
-          "key": "departure_time",
-          "label": "Hora estimada de salida",
-          "type": "time",
-          "required": true,
-          "width": "half",
-          "edit_permission": "operations.instruction",
-          "sort_order": 12
-        },
-        {
-          "key": "return_time",
-          "label": "Retorno estimado",
-          "type": "time",
-          "required": false,
-          "width": "half",
-          "edit_permission": "operations.instruction",
-          "sort_order": 13
+          "edit_permission": "operations.request",
+          "sort_order": 8,
+          "help": "Ida y vuelta no se combina con solo dejar ni con solo buscar."
         },
         {
           "key": "passengers",
@@ -1022,92 +1094,41 @@
           "type": "integer",
           "required": false,
           "width": "half",
+          "help": "Total de adultos, menores y tercera edad. No se escribe a mano.",
+          "edit_permission": "operations.request",
+          "sort_order": 9
+        },
+        {
+          "key": "passengers_adults",
+          "label": "Adultos",
+          "type": "integer",
+          "required": false,
+          "width": "half",
           "help": "Personas a bordo, sin la tripulación.",
-          "edit_permission": "operations.instruction",
-          "sort_order": 14
+          "edit_permission": "operations.request",
+          "sort_order": 10
         },
         {
-          "key": "cargo_kind",
-          "label": "Qué se transporta",
-          "type": "checkbox_group",
-          "required": false,
-          "width": "full",
-          "options": [
-            {
-              "value": "people",
-              "label": "Personas"
-            },
-            {
-              "value": "things",
-              "label": "Cosas"
-            }
-          ],
-          "edit_permission": "operations.instruction",
-          "sort_order": 15
-        },
-        {
-          "key": "stops",
-          "label": "Escalas",
-          "type": "textarea",
-          "required": false,
-          "width": "full",
-          "help": "Cada parada lleva aeropuerto y hora estimada. Se agregan con Añadir más.",
-          "edit_permission": "operations.instruction",
-          "sort_order": 16
-        },
-        {
-          "key": "scope",
-          "label": "Alcance",
-          "type": "select",
+          "key": "passengers_minors",
+          "label": "Menores",
+          "type": "integer",
           "required": false,
           "width": "half",
-          "help": "Lo calcula el sistema: si algún punto es internacional, la operación es internacional.",
-          "catalog": "operation_scopes",
-          "read_only": true,
-          "sort_order": 17
+          "edit_permission": "operations.request",
+          "sort_order": 11
         },
         {
-          "key": "catering",
-          "label": "¿Catering o pedido especial?",
-          "type": "checkbox",
+          "key": "passengers_seniors",
+          "label": "Tercera edad",
+          "type": "integer",
           "required": false,
           "width": "half",
-          "edit_permission": "operations.instruction",
-          "sort_order": 18
-        },
-        {
-          "key": "catering_detail",
-          "label": "Detalle del pedido",
-          "type": "textarea",
-          "required": false,
-          "width": "full",
-          "depends_on": "when:catering",
-          "edit_permission": "operations.instruction",
-          "sort_order": 19
-        },
-        {
-          "key": "dangerous_goods",
-          "label": "¿Transporta mercancías peligrosas?",
-          "type": "checkbox",
-          "required": false,
-          "width": "half",
-          "help": "Sí o no. Si es sí, adjunta la autorización firmada. No hace falta el inventario.",
-          "edit_permission": "operations.instruction",
-          "sort_order": 20
-        },
-        {
-          "key": "dangerous_goods_file",
-          "label": "Autorización de mercancías peligrosas",
-          "type": "file",
-          "required": false,
-          "width": "full",
-          "depends_on": "when:dangerous_goods",
-          "edit_permission": "operations.instruction",
-          "sort_order": 21
+          "edit_permission": "operations.request",
+          "sort_order": 12
         },
         {
           "key": "person_flags",
-          "label": "Personas a bordo",
+          "label": "Avisos de las personas",
           "type": "checkbox_group",
           "required": false,
           "width": "full",
@@ -1129,8 +1150,185 @@
               "label": "Permiso de menor"
             }
           ],
-          "edit_permission": "operations.instruction",
+          "edit_permission": "operations.request",
+          "sort_order": 13,
+          "help": "Menor, discapacidad, silla de ruedas o permiso. Va antes de la ruta."
+        },
+        {
+          "key": "origin",
+          "label": "Origen",
+          "type": "select",
+          "required": true,
+          "width": "half",
+          "catalog": "airports",
+          "edit_permission": "operations.request",
+          "sort_order": 14
+        },
+        {
+          "key": "date",
+          "label": "Fecha de origen",
+          "type": "date",
+          "required": true,
+          "width": "half",
+          "role": "accounting_date",
+          "edit_permission": "operations.request",
+          "sort_order": 15
+        },
+        {
+          "key": "departure_time",
+          "label": "Hora de salida",
+          "type": "time",
+          "required": true,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 16
+        },
+        {
+          "key": "destination",
+          "label": "Destino",
+          "type": "select",
+          "required": true,
+          "width": "half",
+          "catalog": "airports",
+          "edit_permission": "operations.request",
+          "sort_order": 17
+        },
+        {
+          "key": "destination_date",
+          "label": "Fecha de destino",
+          "type": "date",
+          "required": false,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 18
+        },
+        {
+          "key": "destination_time",
+          "label": "Hora de destino",
+          "type": "time",
+          "required": false,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 19
+        },
+        {
+          "key": "return_date",
+          "label": "Fecha de retorno",
+          "type": "date",
+          "required": false,
+          "width": "half",
+          "help": "Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "return_time",
+          "label": "Hora de retorno",
+          "type": "time",
+          "required": false,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "stops",
+          "label": "Escalas",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "help": "Solo con la condición Escala. Cada parada tiene aeropuerto, fecha, hora y quién se sube.",
+          "edit_permission": "operations.request",
+          "sort_order": 21
+        },
+        {
+          "key": "boarding",
+          "label": "Dónde se suben",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "help": "Cuántos se suben en el origen y en cada parada.",
+          "edit_permission": "operations.request",
           "sort_order": 22
+        },
+        {
+          "key": "scope",
+          "label": "Alcance",
+          "type": "select",
+          "required": false,
+          "width": "half",
+          "help": "Lo calcula el sistema: si algún punto es internacional, la operación es internacional.",
+          "catalog": "operation_scopes",
+          "read_only": true,
+          "sort_order": 23
+        },
+        {
+          "key": "cargo_kind",
+          "label": "Qué se transporta",
+          "type": "checkbox_group",
+          "required": false,
+          "width": "full",
+          "options": [
+            {
+              "value": "people",
+              "label": "Personas"
+            },
+            {
+              "value": "things",
+              "label": "Cosas"
+            }
+          ],
+          "edit_permission": "operations.request",
+          "sort_order": 24
+        },
+        {
+          "key": "catering",
+          "label": "¿Catering o pedido especial?",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 25
+        },
+        {
+          "key": "catering_detail",
+          "label": "Detalle del pedido",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "depends_on": "when:catering",
+          "edit_permission": "operations.request",
+          "sort_order": 26
+        },
+        {
+          "key": "dangerous_goods",
+          "label": "¿Transporta mercancías peligrosas?",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "Si es sí, describe la mercancía y adjunta la autorización firmada.",
+          "edit_permission": "operations.request",
+          "sort_order": 27
+        },
+        {
+          "key": "dangerous_goods_detail",
+          "label": "Descripción de la mercancía peligrosa",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "help": "Qué tipo es y cómo va.",
+          "depends_on": "when:dangerous_goods",
+          "edit_permission": "operations.request",
+          "sort_order": 28
+        },
+        {
+          "key": "dangerous_goods_file",
+          "label": "Autorización de mercancías peligrosas",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "depends_on": "when:dangerous_goods",
+          "edit_permission": "operations.request",
+          "sort_order": 29
         },
         {
           "key": "fbo_processed",
@@ -1139,7 +1337,7 @@
           "required": false,
           "width": "half",
           "edit_permission": "operations.instruction",
-          "sort_order": 24
+          "sort_order": 30
         },
         {
           "key": "fbo_name",
@@ -1150,7 +1348,7 @@
           "catalog": "fbos",
           "depends_on": "when:fbo_processed",
           "edit_permission": "operations.instruction",
-          "sort_order": 25
+          "sort_order": 31
         },
         {
           "key": "fbo_operator",
@@ -1160,7 +1358,7 @@
           "width": "half",
           "role": null,
           "edit_permission": null,
-          "sort_order": 26,
+          "sort_order": 32,
           "read_only": false,
           "help": null,
           "options": null,
@@ -1176,7 +1374,7 @@
           "required": false,
           "width": "full",
           "edit_permission": "operations.instruction",
-          "sort_order": 27
+          "sort_order": 33
         },
         {
           "key": "passport",
@@ -1185,7 +1383,7 @@
           "required": false,
           "width": "full",
           "edit_permission": "operations.instruction",
-          "sort_order": 28
+          "sort_order": 34
         },
         {
           "key": "observations",
@@ -1193,8 +1391,8 @@
           "type": "textarea",
           "required": false,
           "width": "full",
-          "edit_permission": "operations.instruction",
-          "sort_order": 29
+          "edit_permission": "operations.request",
+          "sort_order": 35
         },
         {
           "key": "flight_time",
@@ -1203,7 +1401,7 @@
           "required": false,
           "width": "half",
           "step_code": "requirements",
-          "sort_order": 30
+          "sort_order": 36
         },
         {
           "key": "alternate",
@@ -1214,7 +1412,7 @@
           "help": "RAV 135, capítulo D, cuando el vuelo es IFR.",
           "catalog": "airports",
           "step_code": "requirements",
-          "sort_order": 31
+          "sort_order": 37
         },
         {
           "key": "captain",
@@ -1224,7 +1422,7 @@
           "width": "half",
           "catalog": "users:pilot",
           "step_code": "requirements",
-          "sort_order": 32
+          "sort_order": 38
         },
         {
           "key": "copilot",
@@ -1235,7 +1433,7 @@
           "help": "Sale de la tripulación fija de la matrícula. Rol Copiloto.",
           "catalog": "users:copilot",
           "step_code": "requirements",
-          "sort_order": 33
+          "sort_order": 39
         },
         {
           "key": "dispatcher",
@@ -1244,7 +1442,28 @@
           "required": false,
           "width": "half",
           "step_code": "requirements",
-          "sort_order": 34
+          "sort_order": 40
+        },
+        {
+          "key": "inac_permit",
+          "label": "Permiso especial INAC",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "Hace falta cuando la ruta pasa por un aeropuerto no controlado. Se pide al INAC con 24 horas.",
+          "edit_permission": "operations.request",
+          "sort_order": 41
+        },
+        {
+          "key": "inac_permit_number",
+          "label": "Número del permiso INAC",
+          "type": "text",
+          "required": false,
+          "width": "half",
+          "help": "El número del permiso especial.",
+          "depends_on": "when:inac_permit",
+          "edit_permission": "operations.request",
+          "sort_order": 42
         },
         {
           "key": "schedule",
@@ -1264,7 +1483,7 @@
             }
           ],
           "step_code": "requirements",
-          "sort_order": 35
+          "sort_order": 41
         },
         {
           "key": "flight_rules",
@@ -1284,7 +1503,7 @@
             }
           ],
           "step_code": "requirements",
-          "sort_order": 36
+          "sort_order": 42
         },
         {
           "key": "governing_rav",
@@ -1312,7 +1531,7 @@
             }
           ],
           "step_code": "requirements",
-          "sort_order": 37
+          "sort_order": 43
         },
         {
           "key": "actual_departure",
@@ -1321,7 +1540,7 @@
           "required": false,
           "width": "half",
           "step_code": "requirements",
-          "sort_order": 38
+          "sort_order": 44
         },
         {
           "key": "route_note",
@@ -1330,7 +1549,7 @@
           "required": false,
           "width": "full",
           "step_code": "requirements",
-          "sort_order": 39
+          "sort_order": 45
         },
         {
           "key": "fbo_services",
@@ -1358,7 +1577,7 @@
           ],
           "depends_on": "when:fbo_processed",
           "step_code": "requirements",
-          "sort_order": 40
+          "sort_order": 46
         },
         {
           "key": "ground_support_services",
@@ -1381,7 +1600,7 @@
             }
           ],
           "step_code": "ground",
-          "sort_order": 41
+          "sort_order": 47
         },
         {
           "key": "tow_count",
@@ -1390,7 +1609,7 @@
           "required": false,
           "width": "half",
           "step_code": "ground",
-          "sort_order": 42
+          "sort_order": 48
         },
         {
           "key": "tow_lines",
@@ -1400,7 +1619,7 @@
           "width": "full",
           "help": "Un remolque por línea: fecha, operador, desde, hasta, costo, hielo y total. El formato del 17-11 anota el hielo en 5 USD. El costo espera el tabulador del proveedor.",
           "step_code": "ground",
-          "sort_order": 43
+          "sort_order": 49
         },
         {
           "key": "foreign_support_services",
@@ -1440,7 +1659,7 @@
           ],
           "depends_on": "when:fbo_processed",
           "step_code": "ground",
-          "sort_order": 44
+          "sort_order": 50
         },
         {
           "key": "fuel_requested",
@@ -1449,7 +1668,7 @@
           "required": false,
           "width": "half",
           "step_code": "ground",
-          "sort_order": 45
+          "sort_order": 51
         },
         {
           "key": "fuel_supplier",
@@ -1460,7 +1679,7 @@
           "catalog": "fuel_suppliers",
           "depends_on": "when:fuel_requested",
           "step_code": "ground",
-          "sort_order": 46
+          "sort_order": 52
         },
         {
           "key": "fuel_quantity",
@@ -1471,7 +1690,7 @@
           "help": "Litros. El monto lo manda el broker después; no lo escribas aquí.",
           "depends_on": "when:fuel_requested",
           "step_code": "ground",
-          "sort_order": 47
+          "sort_order": 53
         },
         {
           "key": "fuel_slip",
@@ -1481,7 +1700,7 @@
           "width": "half",
           "depends_on": "when:fuel_requested",
           "step_code": "ground",
-          "sort_order": 48
+          "sort_order": 54
         },
         {
           "key": "fuel_notes",
@@ -1491,7 +1710,7 @@
           "width": "full",
           "role": null,
           "edit_permission": null,
-          "sort_order": 49,
+          "sort_order": 55,
           "read_only": false,
           "help": null,
           "options": null,
@@ -1508,7 +1727,7 @@
           "width": "full",
           "depends_on": "when:fuel_requested",
           "step_code": "ground",
-          "sort_order": 50
+          "sort_order": 56
         },
         {
           "key": "avsec_note",
@@ -1518,7 +1737,7 @@
           "width": "full",
           "depends_on": "when:fbo_processed",
           "step_code": "avsec",
-          "sort_order": 51
+          "sort_order": 57
         },
         {
           "key": "aircraft_reported",
@@ -1527,7 +1746,7 @@
           "required": false,
           "width": "half",
           "step_code": "technical",
-          "sort_order": 52
+          "sort_order": 58
         },
         {
           "key": "aircraft_availability",
@@ -1546,7 +1765,7 @@
               "label": "Indisponible"
             }
           ],
-          "sort_order": 53
+          "sort_order": 59
         },
         {
           "key": "ata_failure_code",
@@ -1555,7 +1774,7 @@
           "required": false,
           "width": "half",
           "step_code": "technical",
-          "sort_order": 54
+          "sort_order": 60
         },
         {
           "key": "failure_description",
@@ -1564,16 +1783,7 @@
           "required": false,
           "width": "full",
           "step_code": "technical",
-          "sort_order": 55
-        },
-        {
-          "key": "corrective_measure",
-          "label": "Medida correctiva",
-          "type": "textarea",
-          "required": false,
-          "width": "full",
-          "edit_permission": "tickets.edit.technical_report",
-          "sort_order": 56
+          "sort_order": 61
         }
       ],
       "statuses": [

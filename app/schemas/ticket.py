@@ -27,7 +27,7 @@ from app.schemas.attachment import AttachmentRead
 from app.schemas.closing import ClosingStampRead
 from app.schemas.common import OptionalText, RequestModel
 from app.schemas.reading import ExtractedFieldRead, ExtractionRead  # noqa: F401
-from app.utils.ticket_payload import hide_restricted
+from app.utils.ticket_payload import visible_payload
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -54,6 +54,7 @@ class TicketCreate(RequestModel):
     due_at: datetime | None = None
     relations: list[RelationBody] = Field(default_factory=list, max_length=MAX_RELATIONS)
     payload: dict[str, Any] = Field(default_factory=dict)
+    client_id: UUID | None = None
 
     _due = field_validator("due_at")(_aware)
 
@@ -67,6 +68,7 @@ class TicketUpdate(RequestModel):
     assigned_user_id: UUID | None = None
     due_at: datetime | None = None
     relations: list[RelationBody] | None = Field(default=None, max_length=MAX_RELATIONS)
+    client_id: UUID | None = None
 
     _due = field_validator("due_at")(_aware)
 
@@ -184,6 +186,8 @@ class TicketRead(BaseModel):
     closed_at: datetime | None = None
     accounting_date: date
     aircraft_code: str | None = None
+    client_id: UUID | None = None
+    client_name: str | None = None
     payload: dict[str, Any] = {}
     money: MoneyRead | None = None
     relations: list[RelationRead] = []
@@ -205,7 +209,15 @@ class TicketRead(BaseModel):
             return obj
         ticket_type, status = obj.type, obj.status
         # Without a context nothing restricted is shown: fail closed.
-        held = (info.context or {}).get("permissions", frozenset())
+        ctx = info.context or {}
+        held = ctx.get("permissions", frozenset())
+        sees_full = ctx.get("sees_full_ticket", True)
+        role_id = ctx.get("role_id")
+        own_steps = {
+            step.code
+            for step in ticket_type.steps
+            if role_id is not None and step.role_id == role_id
+        }
         money = None
         if obj.amount is not None:
             money = {
@@ -245,7 +257,15 @@ class TicketRead(BaseModel):
             "closed_at": obj.closed_at,
             "accounting_date": obj.accounting_date,
             "aircraft_code": obj.aircraft_code,
-            "payload": hide_restricted(obj.payload or {}, ticket_type.fields, held),
+            "client_id": obj.client_id,
+            "client_name": obj.client.full_name if getattr(obj, "client", None) else None,
+            "payload": visible_payload(
+                obj.payload or {},
+                ticket_type.fields,
+                held,
+                sees_full=sees_full,
+                own_steps=own_steps,
+            ),
             "money": money,
             "relations": [
                 {"id": f"rel-{r['kind']}-{r['code']}", **r} for r in (obj.relations or [])

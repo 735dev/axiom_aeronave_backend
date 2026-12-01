@@ -145,6 +145,42 @@ PERM_CREATE = "tickets.create"
 PERM_EDIT = "tickets.edit"
 PERM_DECIDE_ANY = "tickets.decide_any"
 PERM_MANAGE_TYPES = "ticket_types.manage"
+#: The client request on an air operation (route, people, catering). Not the crew instruction.
+PERM_OPERATION_REQUEST = "operations.request"
+#: Administración seals a finished air operation. Cancellation does not use this.
+PERM_OPERATION_SEAL = "operations.seal"
+OPERATION_TYPE_CODE = "operation"
+OPERATION_REQUEST_FIELDS = frozenset(
+    {
+        "aircraft",
+        "regime",
+        "kind",
+        "service_type",
+        "service_condition",
+        "passengers",
+        "passengers_adults",
+        "passengers_minors",
+        "passengers_seniors",
+        "person_flags",
+        "origin",
+        "date",
+        "departure_time",
+        "destination",
+        "destination_date",
+        "destination_time",
+        "return_date",
+        "return_time",
+        "stops",
+        "boarding",
+        "cargo_kind",
+        "catering",
+        "catering_detail",
+        "dangerous_goods",
+        "dangerous_goods_detail",
+        "dangerous_goods_file",
+        "observations",
+    }
+)
 
 # Money.
 BASE_CURRENCY = "USD"

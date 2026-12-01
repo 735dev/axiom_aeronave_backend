@@ -28,6 +28,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.config import database
 from app.config.audit import AuditAction, AuditEntity
+from app.config.tickets import OPERATION_REQUEST_FIELDS, PERM_OPERATION_REQUEST
 from app.models.ticket import BusinessRule, Ticket, TicketType
 from app.repositories.audit_trail import AuditEntry, AuditEventRepository
 from app.repositories.catalog import CatalogItemRepository
@@ -47,14 +48,13 @@ INSTRUCTION = "operations.instruction"
 PILOT_STEP = "requirements"
 GROUND_STEP = "ground"
 AVSEC_STEP = "avsec"
-REMOVED = frozenset({"overnight", "exchange_rate", "clearance"})
+REMOVED = frozenset({"overnight", "exchange_rate", "clearance", "corrective_measure"})
 LEAVE = frozenset(
     {
         "aircraft_reported",
         "aircraft_availability",
         "ata_failure_code",
         "failure_description",
-        "corrective_measure",
     }
 )
 SYSTEM_READONLY = frozenset({"control_number", "scope"})
@@ -115,30 +115,39 @@ GRANTS = {
     "avsec": ("operations.avsec",),
 }
 ORDER = (
-    "date",
-    "control_number",
     "aircraft",
     "aircraft_brand",
     "aircraft_model",
+    "control_number",
     "regime",
     "kind",
     "service_type",
     "service_condition",
-    "origin",
-    "destination",
-    "departure_time",
-    "return_time",
     "passengers",
-    "cargo_kind",
+    "passengers_adults",
+    "passengers_minors",
+    "passengers_seniors",
+    "person_flags",
+    "origin",
+    "date",
+    "departure_time",
+    "destination",
+    "destination_date",
+    "destination_time",
+    "return_date",
+    "return_time",
     "stops",
+    "boarding",
     "scope",
+    "cargo_kind",
     "catering",
     "catering_detail",
     "dangerous_goods",
+    "dangerous_goods_detail",
     "dangerous_goods_file",
-    "person_flags",
     "fbo_processed",
     "fbo_name",
+    "fbo_operator",
     "manifest",
     "passport",
     "observations",
@@ -167,7 +176,6 @@ ORDER = (
     "aircraft_availability",
     "ata_failure_code",
     "failure_description",
-    "corrective_measure",
 )
 
 
@@ -211,7 +219,30 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             label="Escalas",
             type="textarea",
             width="full",
-            help="Cada parada lleva aeropuerto y hora estimada. Se agregan con Añadir más.",
+            help="Solo con la condición Escala. Cada parada tiene aeropuerto, fecha, hora y quién se sube.",
+        ),
+        "destination_date": _field(key="destination_date", label="Fecha de destino", type="date"),
+        "destination_time": _field(key="destination_time", label="Hora de destino", type="time"),
+        "return_date": _field(
+            key="return_date",
+            label="Fecha de retorno",
+            type="date",
+            help="Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+        ),
+        "passengers_adults": _field(
+            key="passengers_adults",
+            label="Adultos",
+            type="integer",
+            help="Personas a bordo, sin la tripulación.",
+        ),
+        "passengers_minors": _field(key="passengers_minors", label="Menores", type="integer"),
+        "passengers_seniors": _field(key="passengers_seniors", label="Tercera edad", type="integer"),
+        "boarding": _field(
+            key="boarding",
+            label="Dónde se suben",
+            type="textarea",
+            width="full",
+            help="Cuántos se suben en el origen y en cada parada.",
         ),
         "catering": _field(key="catering", label="¿Catering o pedido especial?", type="checkbox"),
         "catering_detail": _field(
@@ -220,6 +251,14 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             type="textarea",
             width="full",
             depends_on="when:catering",
+        ),
+        "dangerous_goods_detail": _field(
+            key="dangerous_goods_detail",
+            label="Descripción de la mercancía peligrosa",
+            type="textarea",
+            width="full",
+            help="Qué tipo es y cómo va.",
+            depends_on="when:dangerous_goods",
         ),
         "dangerous_goods_file": _field(
             key="dangerous_goods_file",
@@ -230,9 +269,10 @@ def _new_fields() -> dict[str, dict[str, Any]]:
         ),
         "person_flags": _field(
             key="person_flags",
-            label="Personas a bordo",
+            label="Avisos de las personas",
             type="checkbox_group",
             width="full",
+            help="Menor, discapacidad, silla de ruedas o permiso. Va antes de la ruta.",
             options=[
                 {"value": "minor", "label": "Menor"},
                 {"value": "disability", "label": "Discapacidad"},
@@ -299,11 +339,15 @@ PATCHES: dict[str, dict[str, Any]] = {
         "options": SERVICE_CONDITION_OPTIONS,
         "catalog": None,
         "required": False,
+        "width": "full",
+        "help": "Ida y vuelta no se combina con solo dejar ni con solo buscar.",
     },
-    "departure_time": {"label": "Hora estimada de salida", "required": True},
+    "date": {"label": "Fecha de origen"},
+    "departure_time": {"label": "Hora de salida", "required": True},
+    "return_time": {"label": "Hora de retorno"},
     "passengers": {
         "label": "Personas",
-        "help": "Personas a bordo, sin la tripulación.",
+        "help": "Total de adultos, menores y tercera edad. No se escribe a mano.",
     },
     "scope": {
         "read_only": True,
@@ -324,7 +368,7 @@ PATCHES: dict[str, dict[str, Any]] = {
         "help": "Sale de la matrícula. No se vuelve a escribir.",
     },
     "dangerous_goods": {
-        "help": "Sí o no. Si es sí, adjunta la autorización firmada. No hace falta el inventario.",
+        "help": "Si es sí, describe la mercancía y adjunta la autorización firmada.",
     },
     "fbo_name": {"depends_on": "when:fbo_processed"},
     "foreign_support_services": {"depends_on": "when:fbo_processed"},
@@ -365,7 +409,11 @@ def upgrade_operation_fields(rows: dict[str, dict[str, Any]]) -> list[dict[str, 
             continue
         if row.get("read_only"):
             continue
-        row["edit_permission"] = INSTRUCTION
+        # Gerencia General writes the client request. Crew, FBO and the manifest stay
+        # with the instruction permission.
+        row["edit_permission"] = (
+            PERM_OPERATION_REQUEST if key in OPERATION_REQUEST_FIELDS else INSTRUCTION
+        )
     order = [key for key in ORDER if key in fields]
     order.extend(key for key in original if key in fields and key not in order)
     return [fields[key] for key in order]

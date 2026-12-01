@@ -374,10 +374,16 @@ class TestDecisions:
         )
         assert allowed.status_code == 201
 
-    async def test_operations_records_planning_and_stays_scheduled(self, ops):
-        op = await get_ticket(ops, await make_operation(ops))
+    async def test_general_opens_it_and_operations_records_planning(self, ops, general):
+        created = await make_operation(general)
+        op = await get_ticket(general, created)
         assert op["status_code"] == "planned"
-        assert [d["step_code"] for d in op["decisions"]] == ["planning"]
+        assert op["decisions"] == []
+        recorded = await ops.post(
+            ticket_url(op, "decisions/"), json={"step_code": "planning", "decision": "done"}
+        )
+        assert recorded.status_code == 201, recorded.text
+        assert recorded.json()["status_code"] == "planned"
 
     async def test_a_pilot_away_from_caracas_registers_ground(self, pilot, admin):
         op = await make_operation(admin)

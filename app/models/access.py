@@ -20,6 +20,8 @@ from sqlalchemy import (
     Table,
     Text,
     func,
+    text,
+    text,
     select,
 )
 from sqlalchemy.orm import Mapped, column_property, deferred, mapped_column, relationship
@@ -97,6 +99,11 @@ class Role(IdMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # The superuser role: its permission links are kept in sync with the whole catalog.
     has_all_permissions: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # When off, the role only reads the fields of its own steps. The route and the
+    # passenger list stay with the roles that coordinate the whole operation.
+    sees_full_ticket: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
 
     permissions: Mapped[list[Permission]] = relationship(
         Permission,
@@ -150,6 +157,10 @@ class AppUser(IdMixin, TimestampMixin, Base):
     @property
     def role_code(self) -> str:
         return self.role.code
+
+    @property
+    def sees_full_ticket(self) -> bool:
+        return bool(self.role.sees_full_ticket or self.role.has_all_permissions)
 
     @property
     def has_signature(self) -> bool:
