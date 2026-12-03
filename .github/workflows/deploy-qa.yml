@@ -1,0 +1,49 @@
+name: deploy-qa
+# CD de calidad. Corre al empujar la rama qa, y también a mano.
+# El job se omite hasta que el repositorio tenga la variable QA_DEPLOY_HOST.
+# En el servidor solo ejecuta make qa del clon /root/axiom_aeronave_backend.
+on:
+  push:
+    branches: [qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-qa
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.QA_DEPLOY_HOST != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: qa
+    steps:
+      - name: Preparar SSH (host fijado, sin confiar en el primer contacto)
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.QA_DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.QA_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Actualizar el clon y levantar calidad
+        env:
+          DEPLOY_HOST: ${{ vars.QA_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.QA_DEPLOY_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s <<'EOF'
+          set -euo pipefail
+          APP=/root/axiom_aeronave_backend
+          REPO=git@github.com:735dev/axiom_aeronave_backend.git
+          if [ ! -d "$APP/.git" ]; then
+            git clone --branch qa "$REPO" "$APP"
+          fi
+          cd "$APP"
+          git fetch origin qa
+          git checkout qa
+          git pull --ff-only origin qa
+          test -f .env
+          make qa
+          EOF

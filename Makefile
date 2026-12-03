@@ -1,10 +1,11 @@
 DC_LOCAL = docker compose -p aero -f docker/local/docker-compose.local.yml
 DC_DEV   = docker compose -p aero-dev -f docker/dev/docker-compose.dev.yml
+DC_QA    = docker compose -p aero-qa -f docker/qa/docker-compose.qa.yml
 DC_PROD  = docker compose -p aero-prod -f docker/prod/docker-compose.prod.yml
 PY       = .venv/bin/python
 
 .PHONY: help install format format-check build up up-d stop down logs ps \
-        dev dev-down dev-logs seed-dev migrate-dev prod prod-down db-grants db-maintenance \
+        dev dev-down dev-logs seed-dev migrate-dev qa qa-down qa-logs prod prod-down db-grants db-maintenance \
         migrate-create migrate-up migrate-down migrate-check seed pg-test \
         purge-notifications purge-personal-data sweep-uploads audit-archive \
         test test-unit test-integration test-e2e checks
@@ -55,6 +56,12 @@ seed-dev: ## Seed dev (idempotent)
 	$(DC_DEV) exec api python -m app.scripts.init
 migrate-dev: ## Apply migrations in dev
 	$(DC_DEV) exec api alembic upgrade head
+qa: ## Start qa stack
+	$(DC_QA) up --build -d
+qa-down: ## Stop qa stack
+	$(DC_QA) down
+qa-logs: ## Tail qa logs
+	$(DC_QA) logs -f
 prod: ## Start prod stack
 	$(DC_PROD) up --build -d
 prod-down: ## Stop prod stack

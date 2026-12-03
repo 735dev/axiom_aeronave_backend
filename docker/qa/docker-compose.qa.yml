@@ -1,0 +1,61 @@
+# Calidad. Misma forma que dev: api + postgres, sin Caddy.
+# El proxy del servidor (fluxio-npm-prod) ya está en prod_humbolt-network.
+# La api se une a esa red para que el proxy la resuelva por nombre (aero-api-qa:8000).
+# No publica 80/443 y no declara el contenedor del proxy: no lo recrea ni lo toca.
+# Postgres queda solo en qa_aero-network. Secretos: ../../.env (chmod 600, fuera del repo).
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: docker/dev/Dockerfile.dev
+    container_name: aero-api-qa
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8022:8000"
+    env_file:
+      - ../../.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - aero-network
+      - proxy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: aero-postgres-qa
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    volumes:
+      - aero_pgdata_qa:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - aero-network
+
+volumes:
+  aero_pgdata_qa:
+
+networks:
+  aero-network:
+    name: qa_aero-network
+    driver: bridge
+  proxy:
+    name: prod_humbolt-network
+    external: true
