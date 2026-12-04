@@ -14,6 +14,7 @@ class NotificationKind(StrEnum):
     RECEIPT_VALIDATION = "receipt_validation"
     OPERATION_CLOSED = "operation_closed"
     AIRCRAFT_AVAILABLE = "aircraft_available"
+    CALENDAR_REMINDER = "calendar_reminder"
 
 
 #: Two equal notices about the same ticket inside this window are one notice.

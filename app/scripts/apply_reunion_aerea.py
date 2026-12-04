@@ -227,7 +227,7 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             key="return_date",
             label="Fecha de retorno",
             type="date",
-            help="Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+            help="Con ida y vuelta o con pernocta. Puede ser otro día. Si el retorno es otro ticket, se agrupa en la factura.",
         ),
         "passengers_adults": _field(
             key="passengers_adults",
@@ -340,7 +340,11 @@ PATCHES: dict[str, dict[str, Any]] = {
         "catalog": None,
         "required": False,
         "width": "full",
-        "help": "Ida y vuelta no se combina con solo dejar ni con solo buscar.",
+        "help": (
+            "Cualquier combinación: ida y vuelta, solo dejar, solo buscar, escala y pernocta. "
+            "El retorno puede ser otro día en este ticket, o un segundo ticket. "
+            "Varios tickets del mismo cliente pueden ir en una sola factura."
+        ),
     },
     "date": {"label": "Fecha de origen"},
     "departure_time": {"label": "Hora de salida", "required": True},

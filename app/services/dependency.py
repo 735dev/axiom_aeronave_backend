@@ -37,7 +37,11 @@ from app.services.attachment_service import AttachmentService
 from app.services.audit_service import AuditService
 from app.services.closing_service import ClosingService
 from app.services.auth_service import AuthService
+from app.repositories.calendar_event import CalendarEventRepository
+from app.repositories.invoice import InvoiceRepository
+from app.services.calendar_service import CalendarService
 from app.services.catalog_service import CatalogService
+from app.services.invoice_service import InvoiceService
 from app.services.health_service import HealthService
 from app.services.module_service import ModuleService
 from app.services.notification_service import NotificationService
@@ -215,4 +219,16 @@ def get_notification_service(
 ) -> NotificationService:
     return NotificationService(
         NotificationRepository(db), request=request, roles=RoleRepository(db)
+    )
+
+
+def get_invoice_service(request: Request, db: AsyncSession = Depends(get_db)) -> InvoiceService:
+    return InvoiceService(InvoiceRepository(db), TicketRepository(db), request=request)
+
+
+def get_calendar_service(request: Request, db: AsyncSession = Depends(get_db)) -> CalendarService:
+    return CalendarService(
+        CalendarEventRepository(db),
+        get_notification_service(request, db),
+        request=request,
     )

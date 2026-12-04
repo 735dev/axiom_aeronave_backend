@@ -243,9 +243,13 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             payload["name"] = payload["name"].strip()
         if payload.get("is_active") is False and item.is_system:
             raise AdminError("protected", "Ese registro es del sistema y no puede desactivarse.")
+        raw_code = payload.pop("code", None)
         allowed = {
             k: v for k, v in payload.items() if k in ("name", "extra", "is_active", "control")
         }
+        new_code = await self._accept_code(item, raw_code, allowed.get("name"))
+        if new_code:
+            allowed["code"] = new_code
         if "control" in allowed:
             allowed["control"] = self._control(item.catalog, allowed.get("control"))
         if item.catalog == DAILY_RATES_CATALOG and "extra" in allowed:
@@ -253,11 +257,53 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             allowed["name"] = name
             allowed["extra"] = extra
         before = item.extra
+        old_code = item.code
         updated = await super().update(id, allowed)
+        if new_code:
+            await self.repository.rewrite_code(item.catalog, old_code, new_code, updated.name)
         if item.catalog == SHEETS_CATALOG and "extra" in allowed:
             await bind_fixed_crew(self.repository.session, updated.code, updated.extra)
             await self._aircraft_returned(updated.code, before, updated.extra)
         return updated
+
+    async def _accept_code(
+        self, item: CatalogItem, raw_code: str | None, name: str | None
+    ) -> str | None:
+        """A new code for this item, or None when the request leaves it as it is.
+
+        The catalog key stays fixed. System rows and the daily rate (its code is the date)
+        keep theirs. Airports and registrations are stored in uppercase, which is how the
+        flight already writes them.
+        """
+        if not raw_code:
+            return None
+        resolved = self._resolve_code(name or item.name, raw_code)
+        if item.catalog in {"airports", "aircrafts", SHEETS_CATALOG}:
+            resolved = resolved.upper()
+        if len(resolved) > CATALOG_ITEM_CODE_MAX:
+            raise AdminError(
+                "validation",
+                f"El código admite hasta {CATALOG_ITEM_CODE_MAX} caracteres.",
+                field="code",
+            )
+        if resolved == item.code:
+            return None
+        if item.is_system or item.catalog == DAILY_RATES_CATALOG:
+            raise AdminError("protected", "Ese código no se puede cambiar.", field="code")
+        clash = await self.repository.get_by_catalog_code(item.catalog, resolved)
+        if clash is not None:
+            raise AdminError(
+                "duplicate",
+                "Ya existe un registro con ese código en este catálogo.",
+                field="code",
+            )
+        if item.catalog in {"aircrafts", SHEETS_CATALOG}:
+            other = SHEETS_CATALOG if item.catalog == "aircrafts" else "aircrafts"
+            other_row = await self.repository.get_by_catalog_code(other, resolved)
+            own = await self.repository.get_by_catalog_code(other, item.code)
+            if other_row is not None and (own is None or other_row.id != own.id):
+                raise AdminError("duplicate", "Ya existe la ficha de esa matrícula.", field="code")
+        return resolved
 
     def _control(self, catalog: str, value: object) -> str | None:
         if catalog != "airports":

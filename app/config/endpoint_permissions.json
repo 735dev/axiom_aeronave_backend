@@ -577,5 +577,50 @@
     "permissions": [
       "catalogs.manage"
     ]
+  },
+  "GET /api/v1/invoices/for-ticket/{ticket_id}/": {
+    "access": "permission",
+    "permissions": ["invoices.view"],
+    "description": "The invoice that already groups this operation, or none."
+  },
+  "GET /api/v1/invoices/candidates/": {
+    "access": "permission",
+    "permissions": ["invoices.view"],
+    "description": "Root operations of one client that are not on an invoice yet."
+  },
+  "POST /api/v1/invoices/": {
+    "access": "permission",
+    "permissions": ["invoices.manage"],
+    "description": "Put one or more operations of the same client on a new shared invoice number."
+  },
+  "POST /api/v1/invoices/{invoice_id}/tickets/": {
+    "access": "permission",
+    "permissions": ["invoices.manage"],
+    "description": "Add another operation of the same client."
+  },
+  "DELETE /api/v1/invoices/{invoice_id}/tickets/{ticket_id}/": {
+    "access": "permission",
+    "permissions": ["invoices.manage"],
+    "description": "Take one operation off the invoice. The last one stays."
+  },
+  "GET /api/v1/calendar/": {
+    "access": "permission",
+    "permissions": ["calendar.view"],
+    "description": "Events in the requested window. Also sends due reminders."
+  },
+  "POST /api/v1/calendar/": {
+    "access": "permission",
+    "permissions": ["calendar.manage"],
+    "description": "Create an event. remind_minutes is how early the notice goes out."
+  },
+  "PATCH /api/v1/calendar/{event_id}/": {
+    "access": "permission",
+    "permissions": ["calendar.manage"],
+    "description": "Change an event. Moving it or its reminder lets the notice go out again."
+  },
+  "DELETE /api/v1/calendar/{event_id}/": {
+    "access": "permission",
+    "permissions": ["calendar.manage"],
+    "description": "Remove an event."
   }
 }

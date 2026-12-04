@@ -46,6 +46,7 @@ class CatalogItemCreate(RequestModel):
 
 class CatalogItemUpdate(RequestModel):
     name: str | None = Field(default=None, min_length=2, max_length=200)
+    code: OptionalText = Field(default=None, max_length=CATALOG_ITEM_CODE_MAX)
     extra: OptionalText = Field(default=None, max_length=2000)
     control: OptionalText = Field(default=None, max_length=20)
     is_active: bool | None = None

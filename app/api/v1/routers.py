@@ -17,6 +17,8 @@ from app.api.v1.endpoints import (
     reconciliation,
     role,
     rule,
+    calendar_event,
+    invoice,
     ticket,
     ticket_totals,
     ticket_type,
@@ -45,6 +47,8 @@ for module_router in (
     attachment.ticket_router,
     attachment.router,
     notification.router,
+    invoice.router,
+    calendar_event.router,
     rule.router,
     exchange_rate.router,
 ):

@@ -1,4 +1,5 @@
 from tests.e2e.conftest import API, Api, create_user, role_by_code, role_id
+from tests.e2e.tickets_support import make_operation
 
 ZERO = "00000000-0000-0000-0000-000000000000"
 ITEMS = f"{API}/catalog-items/"
@@ -157,7 +158,12 @@ class TestCatalogItemsWrite:
     async def test_a_rate_without_both_quotes_is_refused(self, admin):
         r = await admin.post(
             ITEMS,
-            json={"catalog": "daily_rates", "name": "incompleta", "code": "2099-04-01", "extra": "36"},
+            json={
+                "catalog": "daily_rates",
+                "name": "incompleta",
+                "code": "2099-04-01",
+                "extra": "36",
+            },
         )
         assert r.status_code == 422
 
@@ -212,11 +218,141 @@ class TestCatalogItemsWrite:
             and r.json()["is_active"] is False
         )
 
-    async def test_code_and_catalog_are_immutable(self, admin, uniq):
+    async def test_catalog_stays_and_the_code_can_change(self, admin, uniq):
         item = (await admin.post(ITEMS, json={"catalog": "units", "name": f"Fija {uniq()}"})).json()
-        await admin.patch(f"{ITEMS}{item['id']}/", json={"code": "otro", "catalog": "airports"})
-        after = (await admin.get(f"{ITEMS}{item['id']}/")).json()
-        assert after["code"] == item["code"] and after["catalog"] == "units"
+        renamed = uniq("n")
+        r = await admin.patch(
+            f"{ITEMS}{item['id']}/", json={"code": renamed, "catalog": "airports"}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["code"] == renamed and r.json()["catalog"] == "units"
+
+    async def test_renaming_onto_an_existing_code_is_refused(self, admin, uniq):
+        taken = uniq("t")
+        await admin.post(ITEMS, json={"catalog": "units", "name": "Ocupado", "code": taken})
+        item = (
+            await admin.post(ITEMS, json={"catalog": "units", "name": f"Libre {uniq()}"})
+        ).json()
+        r = await admin.patch(f"{ITEMS}{item['id']}/", json={"code": taken})
+        assert r.status_code == 422
+        assert (await admin.get(f"{ITEMS}{item['id']}/")).json()["code"] == item["code"]
+
+    async def test_a_system_code_and_a_daily_rate_date_stay(self, admin):
+        concepts = (await admin.get(f"{ITEMS}?catalog=expense_concepts&limit=100")).json()["data"]
+        system = next(item for item in concepts if item["is_system"])
+        refused = await admin.patch(f"{ITEMS}{system['id']}/", json={"code": "otro_codigo"})
+        assert refused.status_code == 422
+        assert (await admin.get(f"{ITEMS}{system['id']}/")).json()["code"] == system["code"]
+        rate = (
+            await admin.post(
+                ITEMS,
+                json={
+                    "catalog": "daily_rates",
+                    "name": "tasa",
+                    "code": "2094-02-02",
+                    "extra": '{"usd": 36.5, "eur": 40}',
+                },
+            )
+        ).json()
+        moved = await admin.patch(f"{ITEMS}{rate['id']}/", json={"code": "2094-02-03"})
+        assert moved.status_code == 422
+        assert (await admin.get(f"{ITEMS}{rate['id']}/")).json()["code"] == "2094-02-02"
+
+    async def test_renaming_an_airport_rewrites_the_flight(self, admin, uniq):
+        old = uniq("ap").upper()
+        new = uniq("aq").upper()
+        item = (
+            await admin.post(
+                ITEMS,
+                json={
+                    "catalog": "airports",
+                    "name": "Pista de prueba",
+                    "code": old,
+                    "extra": "domestic",
+                },
+            )
+        ).json()
+        op = await make_operation(
+            admin,
+            origin=old,
+            alternate=old,
+            stops=f"{old} 2026-08-20 09:00\nSVMI",
+        )
+        renamed = await admin.patch(f"{ITEMS}{item['id']}/", json={"code": new.lower()})
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["code"] == new
+        ticket = (await admin.get(f"{API}/tickets/{op['id']}/")).json()
+        assert ticket["payload"]["origin"] == new
+        assert ticket["payload"]["alternate"] == new
+        assert ticket["payload"]["destination"] == "PZO"
+        assert ticket["payload"]["stops"].splitlines()[0].startswith(new)
+        assert old not in ticket["payload"]["stops"]
+        airport_codes = [rel["code"] for rel in ticket["relations"] if rel["kind"] == "airport"]
+        assert new in airport_codes and old not in airport_codes
+
+    async def test_renaming_a_tail_moves_the_sheet_the_flight_and_the_pilot(self, admin, uniq):
+        old = uniq("yv").upper()
+        new = uniq("yw").upper()
+        item = (
+            await admin.post(ITEMS, json={"catalog": "aircrafts", "name": "Ensayo", "code": old})
+        ).json()
+        sheet = (
+            await admin.post(
+                ITEMS,
+                json={"catalog": "aircraft_sheets", "name": "Ensayo", "code": old, "extra": "{}"},
+            )
+        ).json()
+        op = await make_operation(admin, aircraft=old)
+        pilot = await create_user(
+            admin, f"{uniq()}@example.com", await role_id(admin, "pilot"), aircraft_id=old
+        )
+        renamed = await admin.patch(f"{ITEMS}{item['id']}/", json={"code": new.lower()})
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["code"] == new
+        assert (await admin.get(f"{ITEMS}{sheet['id']}/")).json()["code"] == new
+        ticket = (await admin.get(f"{API}/tickets/{op['id']}/")).json()
+        assert ticket["aircraft_code"] == new and ticket["payload"]["aircraft"] == new
+        assert (await admin.get(f"{API}/users/{pilot['id']}/")).json()["aircraft_id"] == new
+
+    async def test_renaming_a_model_and_a_brand_keeps_the_link(self, admin, uniq):
+        brand = (
+            await admin.post(
+                ITEMS,
+                json={"catalog": "aircraft_brands", "name": f"Marca {uniq()}", "code": uniq("b")},
+            )
+        ).json()
+        model = (
+            await admin.post(
+                ITEMS,
+                json={
+                    "catalog": "aircraft_models",
+                    "name": f"Modelo {uniq()}",
+                    "code": uniq("m"),
+                    "extra": brand["code"],
+                },
+            )
+        ).json()
+        aircraft = (
+            await admin.post(
+                ITEMS,
+                json={
+                    "catalog": "aircrafts",
+                    "name": model["name"],
+                    "code": uniq("yv").upper(),
+                    "extra": model["code"],
+                },
+            )
+        ).json()
+        new_model = uniq("n")
+        assert (
+            await admin.patch(f"{ITEMS}{model['id']}/", json={"code": new_model})
+        ).status_code == 200
+        assert (await admin.get(f"{ITEMS}{aircraft['id']}/")).json()["extra"] == new_model
+        new_brand = uniq("c")
+        assert (
+            await admin.patch(f"{ITEMS}{brand['id']}/", json={"code": new_brand})
+        ).status_code == 200
+        assert (await admin.get(f"{ITEMS}{model['id']}/")).json()["extra"] == new_brand
 
     async def test_delete_unused_item(self, admin, uniq):
         item = (

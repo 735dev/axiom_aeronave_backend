@@ -151,6 +151,18 @@
       "sort_order": 14,
       "is_system": true,
       "is_active": true
+    },
+    {
+      "code": "calendar",
+      "name": "Calendario",
+      "description": "Fechas y recordatorios de la operación",
+      "route": "/calendario",
+      "icon": "calendar",
+      "menu_permission": "calendar.view",
+      "show_in_menu": true,
+      "sort_order": 8,
+      "is_system": true,
+      "is_active": true
     }
   ],
   "permissions": [
@@ -242,6 +254,30 @@
       "code": "passengers.view",
       "name": "Ver el manifiesto: nombre y cédula",
       "module_code": "passengers",
+      "is_system": true
+    },
+    {
+      "code": "invoices.view",
+      "name": "Ver la factura de una operación",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
+      "code": "invoices.manage",
+      "name": "Agrupar operaciones en una factura",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
+      "code": "calendar.view",
+      "name": "Ver el calendario",
+      "module_code": "calendar",
+      "is_system": true
+    },
+    {
+      "code": "calendar.manage",
+      "name": "Crear eventos y recordatorios",
+      "module_code": "calendar",
       "is_system": true
     },
     {
@@ -353,7 +389,10 @@
         "persons.view",
         "persons.manage",
         "operations.request",
-        "passengers.view"
+        "passengers.view",
+        "invoices.view",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -369,7 +408,9 @@
         "tickets.sign",
         "operations.crew",
         "operations.ground",
-        "passengers.view"
+        "passengers.view",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -385,7 +426,9 @@
         "tickets.sign",
         "operations.crew",
         "operations.ground",
-        "passengers.view"
+        "passengers.view",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -397,7 +440,9 @@
         "tickets.view",
         "tickets.edit",
         "notifications.view",
-        "tickets.sign"
+        "tickets.sign",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -410,7 +455,9 @@
         "tickets.create",
         "tickets.edit",
         "notifications.view",
-        "operations.ground"
+        "operations.ground",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -430,7 +477,11 @@
         "persons.view",
         "persons.manage",
         "operations.seal",
-        "passengers.view"
+        "passengers.view",
+        "invoices.view",
+        "invoices.manage",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -448,7 +499,10 @@
         "clients.manage",
         "persons.view",
         "persons.manage",
-        "operations.request"
+        "operations.request",
+        "invoices.view",
+        "calendar.view",
+        "calendar.manage"
       ]
     },
     {
@@ -462,7 +516,9 @@
         "notifications.view",
         "catalogs.view",
         "tickets.sign",
-        "operations.avsec"
+        "operations.avsec",
+        "calendar.view",
+        "calendar.manage"
       ]
     }
   ],
@@ -1086,7 +1142,7 @@
           ],
           "edit_permission": "operations.request",
           "sort_order": 8,
-          "help": "Ida y vuelta no se combina con solo dejar ni con solo buscar."
+          "help": "Cualquier combinación: ida y vuelta, solo dejar, solo buscar, escala y pernocta. El retorno puede ser otro día en este ticket, o un segundo ticket. Varios tickets del mismo cliente pueden ir en una sola factura."
         },
         {
           "key": "passengers",
@@ -1217,7 +1273,7 @@
           "type": "date",
           "required": false,
           "width": "half",
-          "help": "Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+          "help": "Con ida y vuelta o con pernocta. Puede ser otro día. Si el retorno es otro ticket, se agrupa en la factura.",
           "edit_permission": "operations.request",
           "sort_order": 20
         },
