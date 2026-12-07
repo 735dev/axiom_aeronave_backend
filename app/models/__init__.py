@@ -38,4 +38,4 @@ from app.models.reconciliation import (  # noqa: F401
     ReconciliationPeriod,
 )
 from app.models.invoice import Invoice, InvoiceTicket  # noqa: F401
-from app.models.calendar_event import CalendarEvent  # noqa: F401
+from app.models.calendar_event import CalendarEvent, CalendarEventAssignee  # noqa: F401

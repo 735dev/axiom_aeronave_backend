@@ -11,6 +11,7 @@ from app.config.catalogs import CATALOG_DEFINITIONS, CATALOG_ITEM_CODE_MAX, CATA
 from app.utils.daily_rates import DAILY_RATES_CATALOG, normalize_daily_rate
 from app.config.notifications import ROLE_EXECUTIVE, ROLE_OPERATIONS, NotificationKind
 from app.utils.crew_link import bind_fixed_crew
+from app.utils.model_link import resolve_aircraft_extra
 from app.exceptions.admin import AdminError
 from app.utils.airport_control import CONTROLLED, UNCONTROLLED
 from app.models.catalog import CatalogItem
@@ -176,6 +177,10 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             name = data["name"].strip()
             code = self._resolve_code(name, data.get("code"))
             extra = data.get("extra")
+        if catalog == "aircraft_models":
+            extra = await self._brand_code(extra)
+        elif catalog == "aircrafts":
+            extra = await self._model_code(extra, required=False)
         if await self.repository.get_by_catalog_code(catalog, code):
             raise AdminError(
                 "duplicate",
@@ -256,6 +261,13 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             _code, name, extra, _order = normalize_daily_rate(item.code, allowed.get("extra"))
             allowed["name"] = name
             allowed["extra"] = extra
+        elif item.catalog == "aircrafts" and "extra" in allowed:
+            allowed["extra"] = await self._model_code(
+                resolve_aircraft_extra(item.extra, allowed.get("extra"), sent=True),
+                required=False,
+            )
+        elif item.catalog == "aircraft_models" and "extra" in allowed:
+            allowed["extra"] = await self._brand_code(allowed.get("extra"))
         before = item.extra
         old_code = item.code
         updated = await super().update(id, allowed)
@@ -304,6 +316,30 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             if other_row is not None and (own is None or other_row.id != own.id):
                 raise AdminError("duplicate", "Ya existe la ficha de esa matrícula.", field="code")
         return resolved
+
+    async def _brand_code(self, extra: object) -> str:
+        code = str(extra or "").strip()
+        if not code:
+            raise AdminError(
+                "validation", "El modelo tiene que indicar su marca.", field="extra"
+            )
+        brand = await self.repository.get_by_catalog_code("aircraft_brands", code)
+        if brand is None or not brand.is_active:
+            raise AdminError("validation", "Esa marca no está en el catálogo.", field="extra")
+        return code
+
+    async def _model_code(self, extra: object, *, required: bool) -> str | None:
+        code = str(extra or "").strip()
+        if not code:
+            if required:
+                raise AdminError(
+                    "validation", "La aeronave tiene que indicar su modelo.", field="extra"
+                )
+            return None
+        model = await self.repository.get_by_catalog_code("aircraft_models", code)
+        if model is None or not model.is_active:
+            raise AdminError("validation", "Ese modelo no está en el catálogo.", field="extra")
+        return code
 
     def _control(self, catalog: str, value: object) -> str | None:
         if catalog != "airports":

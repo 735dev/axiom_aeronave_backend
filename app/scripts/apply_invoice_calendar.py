@@ -24,13 +24,11 @@ from app.utils.seed_loader import load_seeds
 logger = logging.getLogger(__name__)
 
 CONDITION_HELP = (
-    "Cualquier combinación: ida y vuelta, solo dejar, solo buscar, escala y pernocta. "
-    "El retorno puede ser otro día en este ticket, o un segundo ticket. "
-    "Varios tickets del mismo cliente pueden ir en una sola factura."
+    "Ida y vuelta, solo dejar y solo buscar no van juntos. "
+    "Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
 )
 RETURN_HELP = (
-    "Con ida y vuelta o con pernocta. Puede ser otro día. "
-    "Si el retorno es otro ticket, se agrupa en la factura."
+    "Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición."
 )
 
 GRANTS = {

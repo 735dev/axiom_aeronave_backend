@@ -400,6 +400,7 @@
       "name": "Piloto",
       "description": "Carga requerimientos y reporta novedades técnicas.",
       "is_system": false,
+      "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
         "tickets.create",
@@ -418,6 +419,7 @@
       "name": "Copiloto",
       "description": "Segundo de la tripulación fija de una aeronave.",
       "is_system": false,
+      "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
         "tickets.create",
@@ -436,6 +438,7 @@
       "name": "Mantenimiento",
       "description": "Responde reportes técnicos y define el estado de la aeronave.",
       "is_system": false,
+      "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
         "tickets.edit",
@@ -450,6 +453,7 @@
       "name": "Apoyo en tierra",
       "description": "Carga catering, traslados y consumibles.",
       "is_system": false,
+      "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
         "tickets.create",
@@ -510,6 +514,7 @@
       "name": "Coordinación AVSEC",
       "description": "Seguridad de la aviación civil: coordina el traslado al taller y el retorno al hangar, y firma el cierre de la operación.",
       "is_system": false,
+      "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
         "tickets.edit",
@@ -1072,16 +1077,6 @@
           "sort_order": 3
         },
         {
-          "key": "control_number",
-          "label": "Número de control TVOA",
-          "type": "text",
-          "required": false,
-          "width": "half",
-          "help": "Asignado automáticamente por el sistema.",
-          "read_only": true,
-          "sort_order": 4
-        },
-        {
           "key": "regime",
           "label": "Régimen",
           "type": "select",
@@ -1142,7 +1137,7 @@
           ],
           "edit_permission": "operations.request",
           "sort_order": 8,
-          "help": "Cualquier combinación: ida y vuelta, solo dejar, solo buscar, escala y pernocta. El retorno puede ser otro día en este ticket, o un segundo ticket. Varios tickets del mismo cliente pueden ir en una sola factura."
+          "help": "Ida y vuelta, solo dejar y solo buscar no van juntos. Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
         },
         {
           "key": "passengers",
@@ -1190,10 +1185,6 @@
           "width": "full",
           "options": [
             {
-              "value": "minor",
-              "label": "Menor"
-            },
-            {
               "value": "disability",
               "label": "Discapacidad"
             },
@@ -1208,7 +1199,7 @@
           ],
           "edit_permission": "operations.request",
           "sort_order": 13,
-          "help": "Menor, discapacidad, silla de ruedas o permiso. Va antes de la ruta."
+          "help": "Discapacidad, silla de ruedas o permiso de menor. Va antes de la ruta."
         },
         {
           "key": "origin",
@@ -1273,7 +1264,7 @@
           "type": "date",
           "required": false,
           "width": "half",
-          "help": "Con ida y vuelta o con pernocta. Puede ser otro día. Si el retorno es otro ticket, se agrupa en la factura.",
+          "help": "Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
           "edit_permission": "operations.request",
           "sort_order": 20
         },
@@ -1840,6 +1831,103 @@
           "width": "full",
           "step_code": "technical",
           "sort_order": 61
+        },
+        {
+          "key": "crew_inspection",
+          "label": "Inspección de 360° de la tripulación",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "La hace la tripulación. Mantenimiento registra la suya en el reporte técnico.",
+          "step_code": "requirements",
+          "sort_order": 70
+        },
+        {
+          "key": "dosa_noted",
+          "label": "DOSA anotado",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "Se marca aquí. El monto va en el gasto.",
+          "edit_permission": "operations.instruction",
+          "step_code": "planning",
+          "sort_order": 71
+        },
+        {
+          "key": "departure_fee_noted",
+          "label": "Tasa de salida anotada",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "Se marca aquí. El monto lo carga administración en el gasto.",
+          "edit_permission": "operations.instruction",
+          "step_code": "planning",
+          "sort_order": 72
+        },
+        {
+          "key": "planned_fuel",
+          "label": "Combustible previsto",
+          "type": "integer",
+          "required": false,
+          "width": "half",
+          "help": "Litros según la ruta. El precio no se escribe aquí.",
+          "edit_permission": "operations.instruction",
+          "step_code": "planning",
+          "sort_order": 73
+        },
+        {
+          "key": "international_expenses",
+          "label": "Gastos internacionales",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "Cuando la operación es internacional. El monto va en el gasto.",
+          "edit_permission": "operations.instruction",
+          "step_code": "planning",
+          "sort_order": 74
+        },
+        {
+          "key": "tow_legs",
+          "label": "Tramos de remolque previstos",
+          "type": "checkbox_group",
+          "required": false,
+          "width": "full",
+          "help": "Los tres de la lámina. Taller, OMA, un solo sentido o un remolque sin vuelo se agregan en Remolques, un tramo por línea.",
+          "options": [
+            {"value": "hangar_platform", "label": "Hangar / plataforma, ida y vuelta"},
+            {"value": "hangar_fuel", "label": "Hangar / combustible, ida y vuelta"},
+            {"value": "platform_fuel", "label": "Plataforma / combustible, ida y vuelta"}
+          ],
+          "step_code": "ground",
+          "sort_order": 75
+        },
+        {
+          "key": "ice_catering_checked",
+          "label": "Hielo y catering revisados",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "step_code": "ground",
+          "sort_order": 76
+        },
+        {
+          "key": "hydration_snacks",
+          "label": "Hidratación y snacks según las personas",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "step_code": "ground",
+          "sort_order": 77
+        },
+        {
+          "key": "expenses_rendered",
+          "label": "Gastos rendidos",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "Postvuelo marca que la rendición está lista. El cálculo de viáticos y la factura con montos los hace el otro sistema.",
+          "step_code": "technical",
+          "sort_order": 78
         }
       ],
       "statuses": [
@@ -2229,6 +2317,34 @@
           "required": false,
           "width": "half",
           "sort_order": 8
+        },
+        {
+          "key": "inspection_360",
+          "step_code": "diagnosis",
+          "label": "Inspección de 360°",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "help": "La de mantenimiento. La de la tripulación queda en la operación.",
+          "sort_order": 12
+        },
+        {
+          "key": "preflight_check",
+          "step_code": "diagnosis",
+          "label": "Verificación prevuelo",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "sort_order": 13
+        },
+        {
+          "key": "postflight_check",
+          "step_code": "diagnosis",
+          "label": "Verificación postvuelo",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "sort_order": 14
         },
         {
           "key": "quotes",

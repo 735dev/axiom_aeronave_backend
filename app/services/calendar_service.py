@@ -1,4 +1,4 @@
-"""General calendar. A due reminder becomes one notice for whoever created the event."""
+"""General calendar. A due reminder goes to the people on the event."""
 
 from __future__ import annotations
 
@@ -6,10 +6,12 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import Request
+from sqlalchemy import select
 
 from app.config.notifications import NotificationKind
 from app.exceptions.admin import AdminError
-from app.models.calendar_event import CalendarEvent
+from app.models.access import AppUser
+from app.models.calendar_event import CalendarEvent, CalendarEventAssignee
 from app.models.ticket import Ticket
 from app.repositories.calendar_event import CalendarEventRepository
 from app.services.notification_service import NotificationService
@@ -47,7 +49,43 @@ class CalendarService:
             "ticket_id": event.ticket_id,
             "created_by_name": event.created_by_name,
             "reminded_at": event.reminded_at,
+            "assignees": CalendarService._assignees(event),
         }
+
+    @staticmethod
+    def _assignees(event: CalendarEvent) -> list[dict]:
+        rows = [
+            {"id": row.user_id, "full_name": row.user.full_name}
+            for row in event.assignees
+            if row.user is not None
+        ]
+        return sorted(rows, key=lambda item: item["full_name"].casefold())
+
+    async def _users(self, ids: list[UUID]) -> list[AppUser]:
+        unique: list[UUID] = []
+        seen: set[UUID] = set()
+        for item in ids:
+            if item in seen:
+                continue
+            seen.add(item)
+            unique.append(item)
+        if len(unique) > 30:
+            raise AdminError("validation", "Un evento admite hasta 30 usuarios.", field="assignee_ids")
+        if not unique:
+            return []
+        rows = (
+            await self.repository.session.execute(
+                select(AppUser).where(AppUser.id.in_(unique), AppUser.is_active.is_(True))
+            )
+        ).scalars().all()
+        found = {row.id: row for row in rows}
+        if any(item not in found for item in unique):
+            raise AdminError("validation", "Alguno de esos usuarios no está activo.", field="assignee_ids")
+        return [found[item] for item in unique]
+
+    @staticmethod
+    def _assign(event: CalendarEvent, users: list[AppUser]) -> None:
+        event.assignees = [CalendarEventAssignee(user_id=user.id, user=user) for user in users]
 
     def _check_window(self, starts_at: datetime, ends_at: datetime | None) -> None:
         if ends_at is not None and _aware(ends_at) < _aware(starts_at):
@@ -56,6 +94,14 @@ class CalendarService:
     async def between(self, start: datetime, end: datetime) -> list[dict]:
         rows = await self.repository.between(_aware(start), _aware(end))
         return [self._read(row) for row in rows]
+
+    async def people(self) -> list[dict]:
+        rows = (
+            await self.repository.session.execute(
+                select(AppUser).where(AppUser.is_active.is_(True)).order_by(AppUser.full_name, AppUser.id).limit(500)
+            )
+        ).scalars().all()
+        return [{"id": row.id, "full_name": row.full_name, "role_name": row.role_name} for row in rows]
 
     async def create(self, data: dict) -> dict:
         self._check_window(data["starts_at"], data.get("ends_at"))
@@ -70,6 +116,7 @@ class CalendarService:
             created_by_id=principal.user_id,
             created_by_name=principal.full_name,
         )
+        self._assign(event, await self._users(data.get("assignee_ids") or []))
         self.repository.add(event)
         await self.repository.flush()
         await self.repository.session.refresh(event)
@@ -94,8 +141,11 @@ class CalendarService:
             event.reminded_at = None
         if "notes" in data and data["notes"] is not None:
             event.notes = data["notes"].strip() or None
+        if "assignee_ids" in data:
+            self._assign(event, await self._users(data.get("assignee_ids") or []))
         self._check_window(event.starts_at, event.ends_at)
         await self.repository.flush()
+        await self.repository.session.refresh(event)
         return self._read(event)
 
     async def delete(self, event_id: UUID) -> None:
@@ -111,7 +161,10 @@ class CalendarService:
         sent = 0
         touched = False
         for event in await self.repository.due_for_update():
-            if event.remind_minutes is None or event.created_by_id is None:
+            recipients = [row.user_id for row in event.assignees]
+            if not recipients and event.created_by_id is not None:
+                recipients = [event.created_by_id]
+            if event.remind_minutes is None or not recipients:
                 event.reminded_at = now
                 touched = True
                 continue
@@ -132,7 +185,7 @@ class CalendarService:
                 event.title,
                 body,
                 ticket=ticket,
-                users=[event.created_by_id],
+                users=recipients,
             )
             sent += 1
         if touched:

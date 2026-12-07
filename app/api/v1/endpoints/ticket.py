@@ -17,6 +17,7 @@ from app.schemas.ticket import (
     TicketRead,
     TicketUpdate,
 )
+from app.config.tickets import PERM_DECIDE_ANY
 from app.services.dependency import get_ticket_service
 from app.services.ticket_service import TicketService
 
@@ -32,7 +33,8 @@ class TicketController(ContractController):
         principal = self.service.principal
         return {
             "permissions": principal.permissions,
-            "sees_full_ticket": principal.sees_full_ticket,
+            "sees_full_ticket": bool(principal.sees_full_ticket)
+            or PERM_DECIDE_ANY in principal.permissions,
             "role_id": principal.role_id,
         }
 

@@ -12,10 +12,12 @@ from app.exceptions.closing import PassengerError
 from app.exceptions.tickets import TicketError
 from app.models.passenger import TicketPassenger
 from app.models.ticket import Ticket
+from app.repositories.catalog import CatalogItemRepository
 from app.repositories.client import PersonRepository
 from app.repositories.passenger import PassengerMatch, TicketPassengerRepository
 from app.repositories.ticket_support import TicketSupportRepository
 from app.services.base import ProjectService
+from app.utils.capacity import seat_limit, seat_message
 from app.utils.passengers import clean_query, document_query, fold_text
 from app.utils.person_identity import manifest_issue, person_document_key
 from app.utils.ticket_access import can_edit, viewable_type_codes
@@ -27,6 +29,7 @@ class PassengerService(ProjectService[Ticket]):
     repository: TicketPassengerRepository
     supports: TicketSupportRepository
     persons: PersonRepository
+    catalogs: CatalogItemRepository
 
     async def _operation(self, id: UUID, lock: bool = False) -> Ticket:  # noqa: A002
         ticket = await (self.repository.get_locked(id) if lock else self.repository.get(id))
@@ -119,7 +122,21 @@ class PassengerService(ProjectService[Ticket]):
                     "document_key": key,
                 }
             )
+        await self._guard_manifest_seats(ticket, len(rows))
         return await self.repository.replace_manifest(ticket, rows)
+
+    async def _guard_manifest_seats(self, ticket: Ticket, count: int) -> None:
+        aircraft = (ticket.payload or {}).get("aircraft")
+        if not isinstance(aircraft, str) or not aircraft.strip() or count == 0:
+            return
+        tail = aircraft.strip().upper()
+        sheets = await self.catalogs.active_extras("aircraft_sheets")
+        limit = seat_limit(sheets.get(tail))
+        if limit is None or count <= limit:
+            return
+        raise PassengerError(
+            "validation", seat_message(tail, count, limit, manifest=True), "passengers"
+        )
 
     async def _linked_person(
         self,

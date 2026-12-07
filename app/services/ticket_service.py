@@ -64,6 +64,7 @@ from app.utils.crew_link import ROLE_COPILOT, ROLE_PILOT, fill_sheet_people
 from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.headcount import stamp_headcount
+from app.utils.capacity import seat_limit, seat_message
 from app.config.runway import blocked_airport, runway_message
 from app.utils.airport_control import permit_problem, uncontrolled_points
 from app.utils.operation_scope import route_points, scope_for
@@ -98,6 +99,22 @@ SEAL_MESSAGE = (
 _GROUND_STEP = "ground"
 _CARACAS = "caracas"
 _CREW_AWAY = frozenset({"pilot", "copilot"})
+
+
+def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
+    """A higher permission may fill another role's step, including a field locked to that role.
+
+    Loose fields keep their own edit permission. A signature is not a payload write.
+    """
+    if PERM_DECIDE_ANY not in held:
+        return held
+    extra = {
+        field.edit_permission
+        for field in fields
+        if getattr(field, "edit_permission", None)
+        and str(getattr(field, "step_code", None) or "").strip()
+    }
+    return held | frozenset(extra) if extra else held
 
 
 def _may_record_step(step: Any, principal: Principal) -> bool:
@@ -261,6 +278,16 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if not can_edit(self.held, ticket_type.code):
             raise TicketError("forbidden", NO_EDIT_MESSAGE)
 
+    def _may_write(self, ticket_type: TicketType, body: dict[str, Any]) -> bool:
+        """Edit rights, the client-request correction, or the higher permission on the payload.
+
+        tickets.decide_any accepts another role's step. It may save that step's answers
+        and a comment. It does not retitle, reassign or move the status.
+        """
+        if can_edit(self.held, ticket_type.code) or self._may_revise_request(ticket_type, body):
+            return True
+        return PERM_DECIDE_ANY in self.held and set(body).issubset({"payload", "comment"})
+
     def _may_revise_request(self, ticket_type: TicketType, body: dict[str, Any]) -> bool:
         """Gerencia General corrects the client request without editing the rest of the ticket."""
         if ticket_type.code != OPERATION_TYPE_CODE or PERM_OPERATION_REQUEST not in self.held:
@@ -357,6 +384,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         await self._stamp_scope(ticket_type, result.payload)
         await self._guard_route(ticket_type, result.payload)
         stamp_headcount(ticket_type.fields, result.payload)
+        await self._guard_seats(ticket_type, result.payload)
         problem = flight_time_problem(result.payload)
         if problem:
             raise TicketError("validation", problem, field=ARRIVAL_KEY)
@@ -423,13 +451,34 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         points = route_points(payload)
         aircraft = payload.get("aircraft")
         tail = aircraft.strip().upper() if isinstance(aircraft, str) else None
-        blocked = blocked_airport(tail, points)
+        model = payload.get("aircraft_model")
+        model_code = model.strip() if isinstance(model, str) else None
+        blocked = blocked_airport(tail, points, model_code)
         if blocked and tail:
-            raise TicketError("validation", runway_message(tail, blocked), field="origin")
+            raise TicketError(
+                "validation", runway_message(tail, blocked, model_code), field="origin"
+            )
         controls = await self.catalog.active_controls(AIRPORTS_CATALOG)
         problem = permit_problem(payload, uncontrolled_points(points, controls))
         if problem:
             raise TicketError("validation", problem, field="inac_permit")
+
+    async def _guard_seats(self, ticket_type: TicketType, payload: dict[str, Any]) -> None:
+        """The age-group total cannot pass the passenger seats on the sheet."""
+        if ticket_type.code != OPERATION_TYPE_CODE:
+            return
+        aircraft = payload.get("aircraft")
+        count = payload.get("passengers")
+        if not isinstance(aircraft, str) or not isinstance(count, int):
+            return
+        tail = aircraft.strip().upper()
+        sheets = await self.catalog.active_extras("aircraft_sheets")
+        limit = seat_limit(sheets.get(tail))
+        if limit is None or count <= limit:
+            return
+        raise TicketError(
+            "validation", seat_message(tail, count, limit), field="passengers_adults"
+        )
 
     async def _reject_double_booking(
         self,
@@ -908,9 +957,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         body = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
         ticket = await self._scoped(id, lock=True)
         ticket_type = ticket.type
-        if not can_edit(self.held, ticket_type.code) and not self._may_revise_request(
-            ticket_type, body
-        ):
+        if not self._may_write(ticket_type, body):
             raise TicketError("forbidden", NO_EDIT_MESSAGE)
         await self._reject_if_locked(ticket, "modificar")
 
@@ -999,7 +1046,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             incoming,
             existing=dict(ticket.payload or {}),
             creating=False,
-            held=held if held is not None else self.held,
+            held=held if held is not None else held_for_step_write(self.held, ticket_type.fields),
         )
         merged = checked.payload
         aircraft = ticket_type.field_by_role(FieldRole.AIRCRAFT.value)
@@ -1150,13 +1197,12 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         ticket_type = ticket.type
         step = ticket_type.step_by_code(body["step_code"])
         if step is None:
-            self._require_edit(ticket_type)
+            if PERM_DECIDE_ANY not in self.held:
+                self._require_edit(ticket_type)
             raise TicketError("validation", "Ese paso no existe para este tipo.", "step_code")
         principal = self.principal
         # A signing step belongs to its role alone: signing is personal, so it needs neither
         # edit rights on the type nor the "decide any" bypass (the step's role is enough).
-        if not step.requires_signature:
-            self._require_edit(ticket_type)
         await self._reject_if_locked(ticket, "registrar una decisión en")
         if step.requires_signature:
             if step.role_id != principal.role_id:
@@ -1167,6 +1213,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             raise TicketError(
                 "forbidden", "Ese paso le corresponde a otro rol; no puedes registrarlo."
             )
+        elif PERM_DECIDE_ANY not in principal.permissions:
+            self._require_edit(ticket_type)
         # Only a fulfilled signing step carries the decider's own signature image.
         signature = (
             await self.users.get_signature(principal.user_id)
@@ -1296,7 +1344,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         refused (409) and the attempt is audited as `denied`. `fresh` re-reads the row (a
         second lock on the same request after a commit)."""
         ticket = await self._scoped(id, lock=True, fresh=fresh)
-        self._require_edit(ticket.type)
+        if PERM_DECIDE_ANY not in self.held:
+            self._require_edit(ticket.type)
         await self._reject_if_locked(ticket, attempt)
         return ticket
 

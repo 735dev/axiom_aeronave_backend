@@ -227,7 +227,7 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             key="return_date",
             label="Fecha de retorno",
             type="date",
-            help="Con ida y vuelta o con pernocta. Puede ser otro día. Si el retorno es otro ticket, se agrupa en la factura.",
+            help="Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
         ),
         "passengers_adults": _field(
             key="passengers_adults",
@@ -272,9 +272,8 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             label="Avisos de las personas",
             type="checkbox_group",
             width="full",
-            help="Menor, discapacidad, silla de ruedas o permiso. Va antes de la ruta.",
+            help="Discapacidad, silla de ruedas o permiso de menor. Va antes de la ruta.",
             options=[
-                {"value": "minor", "label": "Menor"},
                 {"value": "disability", "label": "Discapacidad"},
                 {"value": "wheelchair", "label": "Silla de ruedas"},
                 {"value": "minor_permit", "label": "Permiso de menor"},
@@ -341,9 +340,8 @@ PATCHES: dict[str, dict[str, Any]] = {
         "required": False,
         "width": "full",
         "help": (
-            "Cualquier combinación: ida y vuelta, solo dejar, solo buscar, escala y pernocta. "
-            "El retorno puede ser otro día en este ticket, o un segundo ticket. "
-            "Varios tickets del mismo cliente pueden ir en una sola factura."
+            "Ida y vuelta, solo dejar y solo buscar no van juntos. "
+            "Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
         ),
     },
     "date": {"label": "Fecha de origen"},

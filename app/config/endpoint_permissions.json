@@ -222,9 +222,10 @@
     "access": "permission",
     "permissions": [
       "tickets.edit",
-      "operations.request"
+      "operations.request",
+      "tickets.decide_any"
     ],
-    "description": "Edit is per type. operations.request may correct only the client request on an operation.",
+    "description": "Edit is per type. operations.request may correct only the client request on an operation. tickets.decide_any may save another role's step answers.",
     "prefix_match": true
   },
   "GET /api/v1/tickets/{id}/history/": {
@@ -239,7 +240,8 @@
     "access": "permission",
     "permissions": [
       "tickets.edit",
-      "tickets.sign"
+      "tickets.sign",
+      "tickets.decide_any"
     ],
     "description": "The step must belong to the caller role unless tickets.decide_any; a signing step belongs to its role alone and needs tickets.sign or tickets.edit.",
     "prefix_match": true
@@ -364,9 +366,10 @@
   "POST /api/v1/tickets/{id}/attachments/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "tickets.edit",
+      "tickets.decide_any"
     ],
-    "description": "Multipart upload; per-type edit permission, content and size validated in the service.",
+    "description": "Multipart upload. The step's role uses tickets.edit; tickets.decide_any attaches for another role.",
     "prefix_match": true
   },
   "GET /api/v1/tickets/{id}/attachments/{file_id}/download/": {
@@ -388,7 +391,8 @@
   "DELETE /api/v1/tickets/{id}/attachments/{file_id}/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "tickets.edit",
+      "tickets.decide_any"
     ],
     "description": "Detach a file while the ticket is open.",
     "prefix_match": true
@@ -607,6 +611,11 @@
     "access": "permission",
     "permissions": ["calendar.view"],
     "description": "Events in the requested window. Also sends due reminders."
+  },
+  "GET /api/v1/calendar/people/": {
+    "access": "permission",
+    "permissions": ["calendar.manage"],
+    "description": "Active users who can be put on an event, including oneself."
   },
   "POST /api/v1/calendar/": {
     "access": "permission",

@@ -171,6 +171,7 @@ def get_passenger_service(request: Request, db: AsyncSession = Depends(get_db)) 
         request=request,
         supports=TicketSupportRepository(db),
         persons=PersonRepository(db),
+        catalogs=CatalogItemRepository(db),
     )
 
 
