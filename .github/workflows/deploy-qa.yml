@@ -1,6 +1,8 @@
 name: deploy-qa
 # CD de calidad. Corre al empujar la rama qa, y también a mano.
-# El job se omite hasta que el repositorio tenga la variable QA_DEPLOY_HOST.
+# Solo la rama qa. No hay job de producción en este archivo.
+# Mientras la cuenta no tenga minutos de Actions, el mismo despliegue
+# se corre con scripts/deploy-qa.sh. El job se omite hasta tener QA_DEPLOY_HOST.
 # En el servidor solo ejecuta make qa del clon /root/axiom_aeronave_backend.
 on:
   push:
