@@ -52,15 +52,15 @@ def test_the_real_seed_is_a_json_file():
     assert raw["catalogs"]["aircrafts"][0]["sheet"]["serial"] == "FA122"
 
 
-def test_the_real_seed_is_not_the_system_seed():
+def test_the_system_seed_includes_the_real_tails():
     catalogs = load_seeds().catalogs
     tails = {item["code"]: item for item in catalogs["aircrafts"]}
-    assert tails["YV2822"]["extra"] == "king_air_200"
-    assert "YV3143" not in tails
+    assert tails["YV2822"]["extra"] == "king_air_300"
+    assert tails["YV3143"]["extra"] == "pa_31t"
     assert catalogs["fbos"] == []
     assert catalogs["fuel_suppliers"] == []
     system_airports = {item["code"] for item in catalogs["airports"]}
-    assert system_airports == {"SVMI", "PZO", "SVBC", "SVSA", "MDPC"}
+    assert system_airports == {"SVMI", "PZO", "SVBC", "SVSA", "MDPC", "SVAN", "SVPM"}
     paper = {item["code"] for item in AIRPORTS}
     assert "SPZO" in paper and "SPZO" not in system_airports
     assert {item["name"] for item in BROKERS} == {
