@@ -13,6 +13,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
+from sqlalchemy import select
 
 from app.config.settings import get_settings
 from app.integrations.exchange_rate import ExchangeRateUnavailable, get_exchange_rate
@@ -42,7 +43,10 @@ from app.config.tickets import (
 )
 from app.exceptions.tickets import TicketError
 from app.integrations.receipt_reader import ReadHints
+from app.models.access import AppUser, Role
+from app.models.calendar_event import CalendarEvent, CalendarEventAssignee
 from app.models.ticket import Ticket, TicketExtraction, TicketType, TicketTypeStatus
+from app.repositories.calendar_event import CalendarEventRepository
 from app.repositories.business_rule import BusinessRuleRepository
 from app.repositories.catalog import CatalogItemRepository
 from app.repositories.audit_trail import AuditEventRepository
@@ -69,6 +73,7 @@ from app.config.runway import blocked_airport, runway_message
 from app.utils.airport_control import permit_problem, uncontrolled_points
 from app.utils.operation_scope import route_points, scope_for
 from app.utils.reservation import departure_slot, reservation_message
+from app.utils.route_order import flight_bounds, flight_notes, flight_title, route_order_problem
 from app.utils.quick_log import flight_time_problem
 from app.utils.report_progress import status_for_rules
 from app.utils.review_gate import corrections as reading_corrections
@@ -380,6 +385,19 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 result.errors[link[0]] = link[1]
             else:
                 result.errors.update(await self._aircraft_errors(ticket_type, result))
+        route_keys = {
+            "date",
+            "departure_time",
+            "stops",
+            "destination_date",
+            "destination_time",
+            "return_date",
+            "return_time",
+        }
+        if ticket_type.code == OPERATION_TYPE_CODE and (creating or route_keys & result.changed):
+            ordered = route_order_problem(result.payload)
+            if ordered and ordered[0] not in result.errors:
+                result.errors[ordered[0]] = ordered[1]
         self._payload_failure(result, ticket_type)
         await self._stamp_scope(ticket_type, result.payload)
         await self._guard_route(ticket_type, result.payload)
@@ -479,6 +497,71 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         raise TicketError(
             "validation", seat_message(tail, count, limit), field="passengers_adults"
         )
+
+    async def _named_crew(self, name: Any, role_code: str) -> AppUser | None:
+        if not isinstance(name, str) or not name.strip():
+            return None
+        query = (
+            select(AppUser)
+            .join(Role, Role.id == AppUser.role_id)
+            .where(
+                AppUser.is_active.is_(True),
+                AppUser.full_name == name.strip(),
+                Role.code == role_code,
+            )
+        )
+        return (await self.repository.session.execute(query)).scalars().first()
+
+    async def _link_flight(self, ticket: Ticket, type_code: str) -> None:
+        """The operation is one calendar event, with the captain as responsible."""
+        if type_code != OPERATION_TYPE_CODE:
+            return
+        payload = dict(ticket.payload or {})
+        bounds = flight_bounds(payload, ZoneInfo(get_settings().BUSINESS_TIMEZONE))
+        if bounds is None:
+            return
+        starts, ends = bounds
+        people: list[AppUser] = []
+        seen: set[Any] = set()
+        for user in (
+            await self._named_crew(payload.get("captain"), ROLE_PILOT),
+            await self._named_crew(payload.get("copilot"), ROLE_COPILOT),
+        ):
+            if user is not None and user.id not in seen:
+                seen.add(user.id)
+                people.append(user)
+        if ticket.assigned_user_id is not None and ticket.assigned_user_id not in seen:
+            extra = await self.repository.session.get(AppUser, ticket.assigned_user_id)
+            if extra is not None and extra.is_active:
+                people.append(extra)
+        calendar = CalendarEventRepository(self.repository.session)
+        event = await calendar.flight_for(ticket.id)
+        if event is None:
+            event = CalendarEvent(
+                title=flight_title(ticket.code, payload),
+                starts_at=starts,
+                ends_at=ends,
+                remind_minutes=60,
+                notes=flight_notes(payload),
+                ticket_id=ticket.id,
+                created_by_id=self.principal.user_id,
+                created_by_name=self.principal.full_name,
+            )
+            event.assignees = [
+                CalendarEventAssignee(user_id=user.id, user=user) for user in people
+            ]
+            calendar.add(event)
+        else:
+            event.title = flight_title(ticket.code, payload)
+            if event.starts_at != starts:
+                event.reminded_at = None
+            event.starts_at = starts
+            event.ends_at = ends
+            event.notes = flight_notes(payload)
+            event.assignees = [
+                CalendarEventAssignee(user_id=user.id, user=user) for user in people
+            ]
+        await calendar.flush()
 
     async def _reject_double_booking(
         self,
@@ -824,7 +907,12 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         registration = self._registration(ticket_type, body)
 
         await self._check_role(data.get("assigned_role_id"))
-        await self._check_user(data.get("assigned_user_id"))
+        assigned_user_id = data.get("assigned_user_id")
+        if assigned_user_id is None and ticket_type.code == OPERATION_TYPE_CODE:
+            captain = await self._named_crew(body.get("captain"), ROLE_PILOT)
+            if captain is not None:
+                assigned_user_id = captain.id
+        await self._check_user(assigned_user_id)
         role_id = data.get("assigned_role_id") or ticket_type.default_role_id
 
         relations = await self._normalized_relations(
@@ -872,7 +960,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 "status_id": ticket_type.initial_status.id,
                 "parent_id": parent.id if parent else None,
                 "assigned_role_id": role_id,
-                "assigned_user_id": data.get("assigned_user_id"),
+                "assigned_user_id": assigned_user_id,
                 "created_by_id": actor.user_id,
                 "created_by_name": actor.full_name,
                 "due_at": data.get("due_at"),
@@ -891,6 +979,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             await self._open_technical_report(created)
         if not system:
             await self._record_creator_planning(created, ticket_type)
+            await self._link_flight(created, ticket_type.code)
         return created
 
     async def _checked_client(self, ticket_type: TicketType, client_id: UUID | None) -> UUID | None:
@@ -1005,6 +1094,16 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if hits != (ticket.rule_hits or []):
             values["rule_hits"] = hits
 
+        if (
+            ticket_type.code == OPERATION_TYPE_CODE
+            and ticket.assigned_user_id is None
+            and "assigned_user_id" not in values
+            and body.get("assigned_user_id") is None
+        ):
+            captain = await self._named_crew(payload_after.get("captain"), ROLE_PILOT)
+            if captain is not None:
+                values["assigned_user_id"] = captain.id
+
         target: TicketTypeStatus | None = None
         if body.get("status_code") and body["status_code"] != before_status.code:
             target = await self._plan_status(
@@ -1029,6 +1128,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             await self._hooks(
                 TicketEvent.STATUS_CHANGED, updated, previous_status=before_status.code
             )
+        await self._link_flight(updated, ticket_type.code)
         return updated
 
     async def _apply_payload(

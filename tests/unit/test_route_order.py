@@ -1,0 +1,115 @@
+"""The route is one sequence: origin, stops in order, destination, return."""
+
+from datetime import datetime
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+from app.utils.route_order import flight_bounds, flight_title, route_order_problem
+from app.utils.ticket_payload import visible_payload
+
+ZONE = ZoneInfo("America/Caracas")
+
+
+def test_a_stop_before_departure_is_refused():
+    problem = route_order_problem(
+        {
+            "date": "2026-12-20",
+            "departure_time": "10:00",
+            "stops": "SVBC 2026-12-20 09:00",
+            "destination_date": "2026-12-20",
+            "destination_time": "12:00",
+        }
+    )
+    assert problem == ("stops", "Esa fecha queda antes del tramo anterior.")
+
+
+def test_two_points_at_the_same_minute_clash():
+    problem = route_order_problem(
+        {
+            "date": "2026-12-20",
+            "departure_time": "10:00",
+            "destination_date": "2026-12-20",
+            "destination_time": "10:00",
+        }
+    )
+    assert problem is not None
+    assert problem[0] == "destination_date"
+    assert "coinciden" in problem[1]
+
+
+def test_ordered_stops_and_a_later_return_pass():
+    assert (
+        route_order_problem(
+            {
+                "date": "2026-12-20",
+                "departure_time": "08:00",
+                "stops": "SVBC 2026-12-20 09:30\nSVMG 2026-12-20 11:00",
+                "destination_date": "2026-12-20",
+                "destination_time": "13:00",
+                "return_date": "2026-12-21",
+                "return_time": "09:00",
+            }
+        )
+        is None
+    )
+
+
+def test_a_stop_without_a_time_is_not_a_point():
+    problem = route_order_problem(
+        {"date": "2026-12-20", "departure_time": "08:00", "stops": "SVBC 2026-12-20"}
+    )
+    assert problem is not None
+    assert problem[0] == "stops"
+
+
+def test_an_operation_without_an_arrival_still_opens():
+    assert route_order_problem({"date": "2026-12-20", "departure_time": "08:00", "destination": "PZO"}) is None
+
+
+def test_the_calendar_window_uses_the_return_when_it_exists():
+    start, end = flight_bounds(
+        {
+            "date": "2026-12-20",
+            "departure_time": "08:00",
+            "destination_date": "2026-12-20",
+            "destination_time": "10:00",
+            "return_date": "2026-12-21",
+            "return_time": "18:00",
+        },
+        ZONE,
+    )
+    assert start == datetime(2026, 12, 20, 8, 0, tzinfo=ZONE)
+    assert end == datetime(2026, 12, 21, 18, 0, tzinfo=ZONE)
+
+
+def test_the_flight_title_names_the_route():
+    assert flight_title("YV2323-001-26", {"origin": "SVMI", "destination": "PZO"}) == (
+        "Vuelo YV2323-001-26 · SVMI → PZO"
+    )
+
+
+def test_a_pilot_still_reads_the_route_and_the_people_count():
+    fields = [
+        SimpleNamespace(key="origin", step_code=None, edit_permission="operations.request", view_permission=None),
+        SimpleNamespace(key="date", step_code=None, edit_permission="operations.request", view_permission=None),
+        SimpleNamespace(key="passengers", step_code=None, edit_permission="operations.request", view_permission=None),
+        SimpleNamespace(key="captain", step_code="requirements", edit_permission="operations.crew", view_permission=None),
+        SimpleNamespace(key="tow_legs", step_code="ground", edit_permission="operations.ground", view_permission=None),
+    ]
+    seen = visible_payload(
+        {
+            "origin": "SVMI",
+            "date": "2026-12-20",
+            "passengers": 3,
+            "captain": "Ana",
+            "tow_legs": ["hangar_platform"],
+        },
+        fields,
+        frozenset({"operations.crew"}),
+        sees_full=False,
+        own_steps={"requirements"},
+    )
+    assert seen["origin"] == "SVMI"
+    assert seen["passengers"] == 3
+    assert seen["captain"] == "Ana"
+    assert "tow_legs" not in seen

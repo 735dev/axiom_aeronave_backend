@@ -17,6 +17,19 @@ class CalendarEventRepository:
     async def get(self, event_id: UUID) -> CalendarEvent | None:
         return await self.session.get(CalendarEvent, event_id)
 
+    async def flight_for(self, ticket_id: UUID) -> CalendarEvent | None:
+        """The event this operation keeps on the calendar. A hand-made reminder stays."""
+        query = (
+            select(CalendarEvent)
+            .where(
+                CalendarEvent.ticket_id == ticket_id,
+                CalendarEvent.title.like("Vuelo %"),
+            )
+            .order_by(CalendarEvent.starts_at)
+            .limit(1)
+        )
+        return (await self.session.execute(query)).scalars().first()
+
     async def between(self, start: datetime, end: datetime) -> list[CalendarEvent]:
         query = (
             select(CalendarEvent)

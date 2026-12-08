@@ -245,6 +245,43 @@ def hide_restricted(
     return {k: v for k, v in payload.items() if k not in hidden}
 
 
+#: The flight itself. Crew and ground read it even when the rest of the ticket is not theirs.
+BRIEFING_KEYS = frozenset(
+    {
+        "aircraft",
+        "aircraft_brand",
+        "aircraft_model",
+        "regime",
+        "kind",
+        "service_type",
+        "service_condition",
+        "passengers",
+        "passengers_adults",
+        "passengers_minors",
+        "passengers_seniors",
+        "person_flags",
+        "origin",
+        "date",
+        "departure_time",
+        "destination",
+        "destination_date",
+        "destination_time",
+        "return_date",
+        "return_time",
+        "stops",
+        "boarding",
+        "scope",
+        "cargo_kind",
+        "catering",
+        "catering_detail",
+        "captain",
+        "copilot",
+        "alternate",
+        "observations",
+    }
+)
+
+
 def visible_payload(
     payload: Mapping[str, Any],
     fields: Iterable[Any],
@@ -256,12 +293,14 @@ def visible_payload(
     """What this role may read.
 
     A role that does not see the whole ticket keeps its own steps, the fields it may edit,
-    and the system fields that nobody types. The route and the other roles' answers stay out.
+    the system fields that nobody types, and the flight briefing. Another role's answers stay out.
     """
     hidden = {f.key for f in fields if f.view_permission and f.view_permission not in held}
     if not sees_full:
         own = own_steps or set()
         for field in fields:
+            if field.key in BRIEFING_KEYS:
+                continue
             step = (getattr(field, "step_code", None) or "").strip()
             if step and step in own:
                 continue
