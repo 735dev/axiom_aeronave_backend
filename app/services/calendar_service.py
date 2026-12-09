@@ -10,11 +10,18 @@ from sqlalchemy import select
 
 from app.config.notifications import NotificationKind
 from app.exceptions.admin import AdminError
-from app.models.access import AppUser
+from app.models.access import AppUser, Role
 from app.models.calendar_event import CalendarEvent, CalendarEventAssignee
 from app.models.ticket import Ticket
 from app.repositories.calendar_event import CalendarEventRepository
 from app.services.notification_service import NotificationService
+from app.utils.flow_duty import (
+    FlowDecision,
+    FlowField,
+    FlowStep,
+    FlowUser,
+    flow_duties,
+)
 from app.utils.principal import current_principal
 
 STALE_AFTER = timedelta(days=2)
@@ -50,6 +57,8 @@ class CalendarService:
             "created_by_name": event.created_by_name,
             "reminded_at": event.reminded_at,
             "assignees": CalendarService._assignees(event),
+            "duties": [],
+            "gaps": [],
         }
 
     @staticmethod
@@ -93,7 +102,122 @@ class CalendarService:
 
     async def between(self, start: datetime, end: datetime) -> list[dict]:
         rows = await self.repository.between(_aware(start), _aware(end))
-        return [self._read(row) for row in rows]
+        return await self._with_duties(rows)
+
+    async def _with_duties(self, events: list[CalendarEvent]) -> list[dict]:
+        pending = await self._duty_index(events)
+        rows = []
+        for event in events:
+            item = self._read(event)
+            duties, gaps = pending.get(event.id, ([], []))
+            item["duties"] = duties
+            item["gaps"] = gaps
+            rows.append(item)
+        return rows
+
+    async def _duty_index(self, events: list[CalendarEvent]) -> dict:
+        """Open steps of each linked flight. A finished flight has nothing left to load."""
+        by_ticket: dict[UUID, list[UUID]] = {}
+        for event in events:
+            if event.ticket_id is None:
+                continue
+            by_ticket.setdefault(event.ticket_id, []).append(event.id)
+        if not by_ticket:
+            return {}
+        session = self.repository.session
+        tickets = (
+            await session.execute(select(Ticket).where(Ticket.id.in_(list(by_ticket))))
+        ).scalars().all()
+        open_tickets = [
+            ticket for ticket in tickets if ticket.status is None or not ticket.status.is_final
+        ]
+        role_ids = {
+            step.role_id
+            for ticket in open_tickets
+            for step in ticket.type.steps
+            if step.role_id is not None
+        }
+        roles = {}
+        if role_ids:
+            found_roles = await session.execute(select(Role).where(Role.id.in_(list(role_ids))))
+            roles = {row.id: row for row in found_roles.scalars().all()}
+        people = (
+            await session.execute(
+                select(AppUser)
+                .where(AppUser.is_active.is_(True))
+                .order_by(AppUser.full_name, AppUser.id)
+            )
+        ).scalars().all()
+        grouped: dict[str, list[FlowUser]] = {}
+        for person in people:
+            grouped.setdefault(person.role_code, []).append(
+                FlowUser(str(person.id), person.full_name)
+            )
+        found: dict[UUID, tuple[list[dict], list[dict]]] = {}
+        for ticket in open_tickets:
+            payload = ticket.payload if isinstance(ticket.payload, dict) else {}
+            steps = [
+                FlowStep(
+                    code=step.code,
+                    name=step.name,
+                    role_code=roles[step.role_id].code if step.role_id in roles else "",
+                    role_name=(
+                        roles[step.role_id].name
+                        if step.role_id in roles
+                        else step.responsible_area or "Sin área"
+                    ),
+                    requires_signature=bool(step.requires_signature),
+                )
+                for step in ticket.type.steps
+            ]
+            fields = [
+                FlowField(
+                    key=field.key,
+                    step_code=field.step_code or "",
+                    label=field.label,
+                    type=field.type,
+                    depends_on=field.depends_on,
+                )
+                for field in ticket.type.fields
+                if field.step_code and field.type == "file"
+            ]
+            decisions = [
+                FlowDecision(
+                    step_code=item.step_code,
+                    decision=item.decision,
+                    signed=bool(item.signed),
+                )
+                for item in ticket.decisions
+            ]
+            captain = payload.get("captain") if isinstance(payload.get("captain"), str) else None
+            copilot = payload.get("copilot") if isinstance(payload.get("copilot"), str) else None
+            duties, gaps = flow_duties(
+                steps,
+                decisions,
+                grouped,
+                fields,
+                payload,
+                captain=captain,
+                copilot=copilot,
+            )
+            packed = (
+                [
+                    {
+                        "step_code": duty.step_code,
+                        "step_name": duty.step_name,
+                        "role_code": duty.role_code,
+                        "role_name": duty.role_name,
+                        "user_id": UUID(duty.user_id) if duty.user_id else None,
+                        "full_name": duty.full_name,
+                        "pending": list(duty.pending),
+                    }
+                    for duty in duties
+                ],
+                [{"role_code": gap.role_code, "role_name": gap.role_name} for gap in gaps],
+            )
+            for event_id in by_ticket.get(ticket.id, []):
+                found[event_id] = packed
+        return found
 
     async def people(self) -> list[dict]:
         rows = (
@@ -120,7 +244,7 @@ class CalendarService:
         self.repository.add(event)
         await self.repository.flush()
         await self.repository.session.refresh(event)
-        return self._read(event)
+        return (await self._with_duties([event]))[0]
 
     async def update(self, event_id: UUID, data: dict) -> dict:
         event = await self.repository.get(event_id)
@@ -146,7 +270,7 @@ class CalendarService:
         self._check_window(event.starts_at, event.ends_at)
         await self.repository.flush()
         await self.repository.session.refresh(event)
-        return self._read(event)
+        return (await self._with_duties([event]))[0]
 
     async def delete(self, event_id: UUID) -> None:
         event = await self.repository.get(event_id)

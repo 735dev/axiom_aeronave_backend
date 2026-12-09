@@ -35,6 +35,25 @@ class CalendarEventUpdate(BaseModel):
     assignee_ids: list[UUID] | None = Field(default=None, max_length=30)
 
 
+class CalendarDuty(BaseModel):
+    """One open step and the person of its area. Read from the flow, not stored."""
+
+    step_code: str
+    step_name: str
+    role_code: str
+    role_name: str
+    user_id: UUID | None = None
+    full_name: str | None = None
+    pending: list[str] = Field(default_factory=list)
+
+
+class CalendarGap(BaseModel):
+    """An area of the flow that has no active user."""
+
+    role_code: str
+    role_name: str
+
+
 class CalendarEventRead(BaseModel):
     id: UUID
     title: str
@@ -46,3 +65,5 @@ class CalendarEventRead(BaseModel):
     created_by_name: str
     reminded_at: datetime | None = None
     assignees: list[CalendarAssignee] = Field(default_factory=list)
+    duties: list[CalendarDuty] = Field(default_factory=list)
+    gaps: list[CalendarGap] = Field(default_factory=list)
