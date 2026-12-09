@@ -103,6 +103,27 @@ from app.utils.ticket_payload import (
     validate_payload,
 )
 
+
+def _busy_window(
+    kind: str,
+    ticket: Ticket,
+    window: tuple[datetime, datetime],
+    name: str | None,
+    document: str | None,
+) -> dict[str, str | None]:
+    start, end = window
+    aircraft = ticket.aircraft_code or str((ticket.payload or {}).get("aircraft") or "")
+    return {
+        "kind": kind,
+        "code": ticket.code,
+        "aircraft": aircraft,
+        "name": name,
+        "document": document,
+        "start": start.strftime("%Y-%m-%dT%H:%M:%S"),
+        "end": end.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+
+
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
 SEAL_MESSAGE = (
     "El cierre de la operación lo registra Administración, "
@@ -569,6 +590,54 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 CalendarEventAssignee(user_id=user.id, user=user) for user in people
             ]
         await calendar.flush()
+
+    async def availability(
+        self,
+        aircraft: str | None,
+        documents: list[str],
+        exclude_id: Any | None,
+    ) -> dict[str, list[dict[str, str | None]]]:
+        """Open flights that already take this tail, or these people, at some hour."""
+        repo = TicketPassengerRepository(self.repository.session)
+        keys: list[str] = []
+        seen_keys: set[str] = set()
+        for raw in documents:
+            key = person_document_key(raw, None)
+            if key and key not in seen_keys:
+                seen_keys.add(key)
+                keys.append(key)
+        if exclude_id is not None:
+            for row in await repo.manifest(exclude_id):
+                if (
+                    row.document_key
+                    and row.anonymized_at is None
+                    and row.document_key not in seen_keys
+                ):
+                    seen_keys.add(row.document_key)
+                    keys.append(row.document_key)
+        windows: list[dict[str, str | None]] = []
+        tail = (aircraft or "").strip().upper()
+        if tail:
+            for item in await self.repository.open_on_tail(tail, exclude_id):
+                window = occupation(item.payload or {})
+                if window is None:
+                    continue
+                windows.append(_busy_window("aircraft", item, window, None, None))
+        if keys:
+            for passenger, ticket in await repo.open_trips(keys, exclude_id):
+                window = occupation(ticket.payload or {})
+                if window is None:
+                    continue
+                windows.append(
+                    _busy_window(
+                        "passenger",
+                        ticket,
+                        window,
+                        passenger.full_name,
+                        passenger.document_key,
+                    )
+                )
+        return {"windows": windows}
 
     async def _reject_double_booking(
         self,

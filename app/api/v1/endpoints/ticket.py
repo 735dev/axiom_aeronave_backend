@@ -6,6 +6,7 @@ from fastapi_restful.cbv import cbv
 from app.api.base import ContractController
 from app.config.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_NUMBER, MAX_PAGE_SIZE
 from app.schemas.audit import AuditEventRead
+from app.schemas.availability import AvailabilityRead
 from app.schemas.common import Page, build_page
 from app.schemas.ticket import (
     AuthorizeBody,
@@ -58,6 +59,21 @@ class TicketController(ContractController):
         limit: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     ):
         return await super().list()
+
+    @router.get(
+        "/availability/", response_model=AvailabilityRead, summary="Occupied tails and passengers"
+    )
+    async def availability(
+        self,
+        aircraft: str | None = Query(default=None, max_length=20),
+        documents: str | None = Query(default=None, max_length=2000),
+        exclude: UUID | None = Query(default=None),
+    ):
+        keys = [part.strip() for part in (documents or "").split(",") if part.strip()]
+        if not (aircraft or "").strip() and not keys:
+            return AvailabilityRead(windows=[])
+        found = await self.service.availability(aircraft, keys[:40], exclude)
+        return AvailabilityRead.model_validate(found)
 
     @router.get("/{id}/", response_model=TicketRead, summary="A ticket")
     async def retrieve(self, id: UUID):

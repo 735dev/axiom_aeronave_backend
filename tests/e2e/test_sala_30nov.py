@@ -74,6 +74,83 @@ class TestReservation:
         other = await general.post(TICKETS, json=_operation(departure_time="11:45"))
         assert other.status_code == 201, other.text
 
+    async def test_availability_lists_the_tail_and_a_seated_passenger(self, general, ops):
+        day = "2027-08-15"
+        first = await general.post(
+            TICKETS,
+            json=_operation(
+                date=day,
+                departure_time="09:00",
+                destination_date=day,
+                destination_time="12:00",
+            ),
+        )
+        assert first.status_code == 201, first.text
+        created = first.json()
+        document = f"V{uuid.uuid4().int % 10**8:08d}"
+        seated = await ops.request(
+            "PUT",
+            f"{TICKETS}{created['id']}/passengers/",
+            json={
+                "passengers": [
+                    {
+                        "full_name": "Ana Libre",
+                        "document": document,
+                        "nationality": "VE",
+                        "birth_date": "1990-01-01",
+                    }
+                ]
+            },
+        )
+        assert seated.status_code == 200, seated.text
+
+        listed = await general.get(f"{TICKETS}availability/", params={"aircraft": "YV2323"})
+        assert listed.status_code == 200, listed.text
+        mine = [
+            item
+            for item in listed.json()["windows"]
+            if item["code"] == created["code"] and item["kind"] == "aircraft"
+        ]
+        assert mine == [
+            {
+                "kind": "aircraft",
+                "code": created["code"],
+                "aircraft": "YV2323",
+                "name": None,
+                "document": None,
+                "start": f"{day}T09:00:00",
+                "end": f"{day}T12:00:00",
+            }
+        ]
+
+        people = await general.get(
+            f"{TICKETS}availability/",
+            params={
+                "aircraft": "YV3143",
+                "documents": f"V-{document[1:3]}.{document[3:6]}.{document[6:]}",
+            },
+        )
+        assert people.status_code == 200, people.text
+        passenger = next(
+            item
+            for item in people.json()["windows"]
+            if item["kind"] == "passenger" and item["code"] == created["code"]
+        )
+        assert passenger["aircraft"] == "YV2323"
+        assert passenger["document"] == document
+        assert passenger["name"] == "Ana Libre"
+        assert passenger["start"] == f"{day}T09:00:00"
+
+        hidden = await general.get(
+            f"{TICKETS}availability/",
+            params={"aircraft": "YV2323", "documents": document, "exclude": created["id"]},
+        )
+        assert hidden.status_code == 200, hidden.text
+        assert all(item["code"] != created["code"] for item in hidden.json()["windows"])
+
+        empty = await general.get(f"{TICKETS}availability/")
+        assert empty.json() == {"windows": []}
+
 
 class TestRunway:
     async def test_the_king_cannot_leave_paramillo_and_the_cheyenne_can(self, general):

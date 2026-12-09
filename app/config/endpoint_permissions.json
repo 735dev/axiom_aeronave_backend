@@ -202,6 +202,14 @@
     "description": "Rows are scoped in the repository to the types the caller may view.",
     "prefix_match": true
   },
+  "GET /api/v1/tickets/availability/": {
+    "access": "permission",
+    "permissions": [
+      "tickets.view"
+    ],
+    "description": "Open windows of a tail or of named passengers, so a new flight can avoid a clash.",
+    "prefix_match": true
+  },
   "GET /api/v1/tickets/{id}/": {
     "access": "permission",
     "permissions": [
