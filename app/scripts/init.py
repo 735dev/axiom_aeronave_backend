@@ -2,8 +2,10 @@
 
 Loads app/fixtures/seeds.json in contract order (modules, permissions, roles, users,
 catalogs) and then runs the registered hooks. Existing rows are never overwritten, so
-what an administrator changed survives a re-run. The only thing re-synchronised on every
-run is the superuser role, which must always hold the whole permission catalog.
+what an administrator changed survives a re-run. Two things are re-synchronised on every
+run: the superuser role, which must always hold the whole permission catalog, and
+`sees_full_ticket` when the seed names it. Roles created before that flag existed kept
+the column default and still saw the whole flowchart.
 """
 
 from __future__ import annotations
@@ -102,13 +104,29 @@ async def _seed_permissions(session: AsyncSession, data: SeedData, report: SeedR
         report.add("permissions")
 
 
+def seeded_ticket_view(current: bool, item: dict[str, object]) -> bool | None:
+    """The seed value when this role's ticket view must change. None leaves the row."""
+    if "sees_full_ticket" not in item:
+        return None
+    wanted = bool(item["sees_full_ticket"])
+    if bool(current) == wanted:
+        return None
+    return wanted
+
+
 async def _seed_roles(
     session: AsyncSession, data: SeedData, report: SeedReport, created: set[str]
 ) -> None:
     roles = RoleRepository(session)
     permissions = PermissionRepository(session)
     for item in data.roles:
-        if await roles.get_by_code(item["code"]):
+        existing = await roles.get_by_code(item["code"])
+        if existing is not None:
+            wanted_view = seeded_ticket_view(existing.sees_full_ticket, item)
+            if wanted_view is not None:
+                existing.sees_full_ticket = wanted_view
+                await session.flush()
+                report.add("role_ticket_view")
             continue
         wanted = item["permissions"]
         if wanted == SEED_ALL_PERMISSIONS:
