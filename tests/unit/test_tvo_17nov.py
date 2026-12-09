@@ -57,10 +57,24 @@ def test_the_system_seed_includes_the_real_tails():
     tails = {item["code"]: item for item in catalogs["aircrafts"]}
     assert tails["YV2822"]["extra"] == "king_air_300"
     assert tails["YV3143"]["extra"] == "pa_31t"
-    assert catalogs["fbos"] == []
-    assert catalogs["fuel_suppliers"] == []
+    assert catalogs["fbos"][0]["code"] == "caracas_flight_service"
+    assert catalogs["fbos"][0]["name"] == "Caracas Flight Service, C.A."
+    assert {item["code"] for item in catalogs["fuel_suppliers"]} == {
+        "flight_support_360",
+        "jd_oilfield_international",
+    }
     system_airports = {item["code"] for item in catalogs["airports"]}
-    assert system_airports == {"SVMI", "PZO", "SVBC", "SVSA", "MDPC", "SVAN", "SVPM"}
+    assert system_airports == {
+        "SVMI",
+        "PZO",
+        "SVBC",
+        "SVSA",
+        "MDPC",
+        "SVAN",
+        "SVPM",
+        "SVCS",
+        "SVRS",
+    }
     paper = {item["code"] for item in AIRPORTS}
     assert "SPZO" in paper and "SPZO" not in system_airports
     assert {item["name"] for item in BROKERS} == {

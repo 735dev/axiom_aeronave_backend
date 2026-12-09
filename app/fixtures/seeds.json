@@ -776,8 +776,29 @@
         "is_system": true
       }
     ],
-    "fbos": [],
-    "fuel_suppliers": [],
+    "fbos": [
+      {
+        "code": "caracas_flight_service",
+        "name": "Caracas Flight Service, C.A.",
+        "extra": "J-400878284",
+        "sort_order": 1,
+        "is_system": false
+      }
+    ],
+    "fuel_suppliers": [
+      {
+        "code": "flight_support_360",
+        "name": "360 Flight Support",
+        "sort_order": 1,
+        "is_system": false
+      },
+      {
+        "code": "jd_oilfield_international",
+        "name": "J&D Oilfield International",
+        "sort_order": 2,
+        "is_system": false
+      }
+    ],
     "suppliers": [],
     "operation_scopes": [
       {
@@ -982,6 +1003,20 @@
         "code": "SVPM",
         "name": "Paramillo",
         "sort_order": 7,
+        "is_system": false,
+        "extra": "domestic"
+      },
+      {
+        "code": "SVCS",
+        "name": "SVCS · Caracas",
+        "sort_order": 8,
+        "is_system": false,
+        "extra": "domestic"
+      },
+      {
+        "code": "SVRS",
+        "name": "SVRS · Los Roques — Gran Roque",
+        "sort_order": 9,
         "is_system": false,
         "extra": "domestic"
       },

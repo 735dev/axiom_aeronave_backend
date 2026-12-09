@@ -1,0 +1,31 @@
+"""The operational catalogs are refreshed when the backend seeds an existing database."""
+
+from types import SimpleNamespace
+
+from app.scripts.init import catalog_needs_refresh
+
+
+def test_an_old_tail_takes_the_real_sheet():
+    current = SimpleNamespace(
+        name="King Air 200", extra="king_air_200", sort_order=3, is_active=True
+    )
+    item = {"name": "King Air 300", "extra": "king_air_300", "sort_order": 3}
+    assert catalog_needs_refresh("aircrafts", current, item)
+
+
+def test_a_matching_airport_is_left_alone():
+    current = SimpleNamespace(name="Maiquetía", extra="domestic", sort_order=1, is_active=True)
+    item = {"name": "Maiquetía", "extra": "domestic", "sort_order": 1}
+    assert not catalog_needs_refresh("airports", current, item)
+
+
+def test_an_inactive_broker_is_turned_back_on():
+    current = SimpleNamespace(name="360 Flight Support", extra=None, sort_order=1, is_active=False)
+    item = {"name": "360 Flight Support", "sort_order": 1}
+    assert catalog_needs_refresh("fuel_suppliers", current, item)
+
+
+def test_other_catalogs_keep_an_administrator_edit():
+    current = SimpleNamespace(name="Hielo", extra=None, sort_order=1, is_active=True)
+    item = {"name": "Hielo y consumibles", "sort_order": 1}
+    assert not catalog_needs_refresh("expense_concepts", current, item)

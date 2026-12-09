@@ -40,6 +40,27 @@ def test_an_international_flight_needs_passport_number_and_expiry_for_everyone()
     )
 
 
+def test_a_passport_must_still_be_valid_on_the_trip():
+    trip = date(2026, 8, 19)
+    expired = issue(
+        international=True,
+        passport_number="AB123",
+        passport_expires_on=date(2026, 8, 18),
+        travel_on=trip,
+    )
+    assert expired is not None and "18/08/2026" in expired and "19/08/2026" in expired
+    assert (
+        issue(
+            international=True,
+            passport_number="AB123",
+            passport_expires_on=trip,
+            travel_on=trip,
+        )
+        is None
+    )
+    assert issue(passport_expires_on=date(1980, 1, 1), travel_on=trip)
+
+
 def test_name_nationality_and_birth_date_are_always_required():
     assert issue(full_name="  ")
     assert issue(nationality="")

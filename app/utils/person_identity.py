@@ -28,6 +28,24 @@ def client_document_key(document_type: str, document_number: str) -> str:
     return f"{document_type}:{normalize_document(document_number)}"
 
 
+def travel_day(payload: dict | None) -> date | None:
+    """The last day of the trip. The passport has to be valid through that day."""
+    found: list[date] = []
+    for key in ("date", "destination_date", "return_date"):
+        raw = (payload or {}).get(key)
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        try:
+            found.append(date.fromisoformat(raw.strip()[:10]))
+        except ValueError:
+            continue
+    return max(found) if found else None
+
+
+def _shown(day: date) -> str:
+    return day.strftime("%d/%m/%Y")
+
+
 def manifest_issue(
     *,
     full_name: str,
@@ -38,6 +56,7 @@ def manifest_issue(
     passport_number: str | None,
     passport_expires_on: date | None,
     international: bool,
+    travel_on: date | None = None,
 ) -> str | None:
     if not (full_name or "").strip():
         return "Cada persona necesita nombre."
@@ -55,6 +74,14 @@ def manifest_issue(
         return "En un vuelo internacional cada persona necesita número de pasaporte."
     if international and passport_expires_on is None:
         return "En un vuelo internacional cada persona necesita la fecha de vencimiento del pasaporte."
+    if passport_expires_on is not None and birth_date is not None and passport_expires_on < birth_date:
+        return "La fecha de vencimiento del pasaporte no puede ser anterior al nacimiento."
+    if passport_expires_on is not None and travel_on is not None and passport_expires_on < travel_on:
+        who = (full_name or "").strip() or "esta persona"
+        return (
+            f"El pasaporte de {who} vence el {_shown(passport_expires_on)}, "
+            f"antes del viaje del {_shown(travel_on)}."
+        )
     if not person_document_key(cedula, passport):
         return "Cada persona necesita cédula o pasaporte."
     return None

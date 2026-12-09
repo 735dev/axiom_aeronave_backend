@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -20,7 +21,7 @@ from app.services.base import ProjectService
 from app.utils.capacity import seat_limit, seat_message
 from app.utils.headcount import manifest_size_issue
 from app.utils.passengers import clean_query, document_query, fold_text
-from app.utils.person_identity import manifest_issue, person_document_key
+from app.utils.person_identity import manifest_issue, person_document_key, travel_day
 from app.utils.reservation import occupation, overlaps, passenger_busy_message
 from app.utils.ticket_access import can_edit, viewable_type_codes
 
@@ -81,6 +82,7 @@ class PassengerService(ProjectService[Ticket]):
             raise TicketError("locked", f"{ticket.code} está cerrado y no admite cambios.")
 
         international = (ticket.payload or {}).get("scope") == "international"
+        travel_on = travel_day(ticket.payload) or date.today()
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()
         for item in body["passengers"]:
@@ -98,6 +100,7 @@ class PassengerService(ProjectService[Ticket]):
                 passport_number=passport,
                 passport_expires_on=item.get("passport_expires_on"),
                 international=international,
+                travel_on=travel_on,
             )
             if problem:
                 raise PassengerError("validation", problem, "passengers")

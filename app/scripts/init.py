@@ -1,11 +1,13 @@
 """Idempotent seed: `python -m app.scripts.init`.
 
 Loads app/fixtures/seeds.json in contract order (modules, permissions, roles, users,
-catalogs) and then runs the registered hooks. Existing rows are never overwritten, so
-what an administrator changed survives a re-run. Two things are re-synchronised on every
-run: the superuser role, which must always hold the whole permission catalog, and
-`sees_full_ticket` when the seed names it. Roles created before that flag existed kept
-the column default and still saw the whole flowchart.
+catalogs) and then runs the registered hooks. Existing rows are left alone, except the
+operational catalogs (fleet, sheets, airports, FBO and fuel brokers): those are inserted
+or brought up to the seed on every run, so a database created earlier still receives them.
+What an administrator changed in the other catalogs survives. Two more things are
+re-synchronised: the superuser role, which must always hold the whole permission catalog,
+and `sees_full_ticket` when the seed names it. Roles created before that flag existed
+kept the column default and still saw the whole flowchart.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +38,32 @@ from app.utils.seed_loader import SeedData, load_seeds
 logger = logging.getLogger(__name__)
 
 DEMO_PASSWORD = "demo1234"
+# These catalogs are the operation's master data. A database that already has the code
+# still receives the name, the sheet and the active flag from the seed.
+REFRESHED_CATALOGS = frozenset(
+    {
+        "aircraft_brands",
+        "aircraft_models",
+        "aircrafts",
+        "aircraft_sheets",
+        "airports",
+        "fbos",
+        "fuel_suppliers",
+    }
+)
+
+
+def catalog_needs_refresh(catalog: str, current: Any, item: dict) -> bool:
+    """True when this seed row should replace the stored master data."""
+    if catalog not in REFRESHED_CATALOGS:
+        return False
+    extra = item.get("extra") or None
+    return (
+        current.name != item["name"]
+        or (current.extra or None) != extra
+        or current.sort_order != item.get("sort_order", 0)
+        or not current.is_active
+    )
 
 
 @dataclass
@@ -208,20 +237,33 @@ async def _seed_catalogs(session: AsyncSession, data: SeedData, report: SeedRepo
     catalogs = CatalogItemRepository(session)
     for key, items in data.catalogs.items():
         for item in items:
-            if await catalogs.get_by_catalog_code(key, item["code"]):
+            current = await catalogs.get_by_catalog_code(key, item["code"])
+            if current is None:
+                await catalogs.create(
+                    {
+                        "catalog": key,
+                        "code": item["code"],
+                        "name": item["name"],
+                        "extra": item.get("extra"),
+                        "is_system": item.get("is_system", False),
+                        "is_active": True,
+                        "sort_order": item.get("sort_order", 0),
+                    }
+                )
+                report.add("catalog_items")
                 continue
-            await catalogs.create(
+            if not catalog_needs_refresh(key, current, item):
+                continue
+            await catalogs.update(
+                current.id,
                 {
-                    "catalog": key,
-                    "code": item["code"],
                     "name": item["name"],
                     "extra": item.get("extra"),
-                    "is_system": item.get("is_system", False),
-                    "is_active": True,
                     "sort_order": item.get("sort_order", 0),
-                }
+                    "is_active": True,
+                },
             )
-            report.add("catalog_items")
+            report.add("catalog_items_updated")
 
 
 async def run_seed(session: AsyncSession) -> SeedReport:
