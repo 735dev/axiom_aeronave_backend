@@ -74,7 +74,8 @@ def fires(rule: RuleLike, facts: Facts) -> bool:
     if rule.field == RuleField.PASSENGERS:
         # Section 119.10 limits 19 seats only for RAV 135. A declared RAV 121 or 125
         # operation is outside that limit, so the warning does not apply.
-        regime = str(payload.get("governing_rav") or "")
+        # The request already chose the regime. An older flight may only have governing_rav.
+        regime = str(payload.get("regime") or payload.get("governing_rav") or "")
         if regime not in ("", "rav_135"):
             return False
         return _compare(rule.operator, to_decimal(payload.get("passengers")), rule.value)
@@ -84,6 +85,9 @@ def fires(rule: RuleLike, facts: Facts) -> bool:
     if rule.field == RuleField.AMOUNT_BASE:
         actual: Decimal | str | None = facts.amount_base
     elif rule.field == RuleField.ATTACHMENTS:
+        # A fixed catalog price is the record. It does not need a scanned receipt.
+        if payload.get("source") == "fixed":
+            return False
         actual = str(facts.attachments) if facts.attachments else None
     elif rule.field == RuleField.CONCEPT:
         actual = facts.concept

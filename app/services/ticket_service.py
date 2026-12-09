@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.config.settings import get_settings
 from app.integrations.exchange_rate import ExchangeRateUnavailable, get_exchange_rate
@@ -63,9 +64,11 @@ from app.services.period_lock import PeriodLockMixin
 from app.services.ticket_hooks import CLOSE_CHECKS, TICKET_HOOKS, TicketContext, TicketEvent
 from app.utils import numbering
 from app.utils.aircraft_coherence import AircraftKeys, aircraft_coherence_errors
-from app.utils.aircraft_link import align_aircraft_link
+from app.utils.aircraft_link import align_aircraft_link, copy_regime
+from app.utils.parent_facts import inherit_parent_facts
 from app.utils.crew_link import ROLE_COPILOT, ROLE_PILOT, fill_sheet_people
 from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
+from app.utils.fixed_expenses import concepts_to_register, fixed_price
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.headcount import stamp_headcount
 from app.utils.capacity import seat_limit, seat_message
@@ -465,6 +468,12 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         )
         if error is not None:
             return error
+        governing = next((item for item in ticket_type.fields if item.key == "governing_rav"), None)
+        copy_regime(
+            payload,
+            regime_key=regime.key if regime else None,
+            governing_key=governing.key if governing else None,
+        )
         captain = next(
             (item for item in ticket_type.fields if item.catalog == f"users:{ROLE_PILOT}"), None
         )
@@ -1019,8 +1028,16 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             if system
             else self.held
         )
+        incoming = dict(data.get("payload") or {})
+        if parent is not None:
+            incoming = inherit_parent_facts(
+                {field.key for field in ticket_type.fields},
+                incoming,
+                {field.key for field in parent.type.fields},
+                parent.payload,
+            )
         checked = await self._checked_payload(
-            ticket_type, dict(data.get("payload") or {}), existing=None, creating=True, held=held
+            ticket_type, incoming, existing=None, creating=True, held=held
         )
         body = checked.payload
 
@@ -1106,6 +1123,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         await self._hooks(TicketEvent.CREATED, created, system=system)
         if ticket_type.is_root and AUTO_REPORT_TYPE_CODE in (ticket_type.child_type_codes or []):
             await self._open_technical_report(created)
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            await self._register_fixed_expenses(created)
         if not system:
             await self._record_creator_planning(created, ticket_type)
             await self._link_flight(created, ticket_type.code)
@@ -1168,6 +1187,71 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             },
             system=True,
         )
+
+    async def _register_fixed_expenses(self, operation: Ticket) -> None:
+        """Create the child expense for each marked concept that has a catalog price.
+
+        A concept without that price stays for someone to upload with a receipt.
+        Saving the operation again does not open a second copy.
+        """
+        priced: dict[str, tuple[Decimal, str]] = {}
+        names: dict[str, str] = {}
+        for _flag, concept, _liters in (
+            ("dosa_noted", "dosa", False),
+            ("departure_fee_noted", "departure_tax", False),
+            ("planned_fuel", "fuel", True),
+            ("international_expenses", "international", False),
+        ):
+            row = await self.catalog.get_by_catalog_code("expense_concepts", concept)
+            price = fixed_price(row.extra if row else None)
+            if row is None or price is None:
+                continue
+            priced[concept] = price
+            names[concept] = row.name
+        wanted = concepts_to_register(dict(operation.payload or {}), set(priced))
+        if not wanted:
+            return
+        children = await self.repository.children_of(operation.id, "expense")
+        present = {
+            str((child.payload or {}).get("concept") or "")
+            for child in children
+            if child.status.code != "rejected"
+        }
+        admin = await self.roles.get_by_code("admin")
+        for concept in wanted:
+            if concept in present:
+                continue
+            amount, currency = priced[concept]
+            try:
+                created = await self._create_ticket(
+                    {
+                        "type_code": "expense",
+                        "title": f"{names[concept]} · {operation.code}",
+                        "parent_id": operation.id,
+                        "assigned_role_id": admin.id if admin and admin.is_active else None,
+                        "payload": {
+                            "concept": concept,
+                            "amount": float(amount),
+                            "currency": currency,
+                            "notes": "Precio fijo del catálogo.",
+                        },
+                    },
+                    system=True,
+                )
+            except (TicketError, NotFoundException):
+                continue
+            created.payload = {**(created.payload or {}), "source": "fixed"}
+            flag_modified(created, "payload")
+            hits, _new = await self._rule_state(
+                created.type,
+                created.id,
+                operation,
+                created.payload,
+                created.amount_base,
+                0,
+                [],
+            )
+            created.rule_hits = hits
 
     # ------------------------------------------------------------------ update
 
@@ -1258,6 +1342,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 TicketEvent.STATUS_CHANGED, updated, previous_status=before_status.code
             )
         await self._link_flight(updated, ticket_type.code)
+        if ticket_type.code == OPERATION_TYPE_CODE and body.get("payload") is not None:
+            await self._register_fixed_expenses(updated)
         return updated
 
     async def _apply_payload(

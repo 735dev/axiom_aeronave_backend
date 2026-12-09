@@ -26,6 +26,8 @@ def test_more_than_19_seats_fires():
     assert fires(limit, facts(passengers=20))
     assert fires(limit, facts(passengers=20, governing_rav="rav_135"))
     assert not fires(limit, facts(passengers=20, governing_rav="rav_121"))
+    assert not fires(limit, facts(passengers=20, regime="rav_91"))
+    assert fires(limit, facts(passengers=20, regime="rav_135", governing_rav="rav_121"))
     assert not fires(limit, facts(passengers=19))
     assert not fires(limit, facts())
 

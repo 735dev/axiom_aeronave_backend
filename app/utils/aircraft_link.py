@@ -72,3 +72,12 @@ def align_aircraft_link(
     if regime_key and wanted and not current_text:
         payload[regime_key] = wanted
     return None
+
+
+def copy_regime(payload: dict, *, regime_key: str | None, governing_key: str | None) -> None:
+    """The regulation on the flight is the regime chosen with the aircraft."""
+    if not regime_key or not governing_key:
+        return
+    regime = payload.get(regime_key)
+    if isinstance(regime, str) and regime.strip():
+        payload[governing_key] = regime.strip()

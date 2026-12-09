@@ -658,6 +658,18 @@
         "name": "Otros",
         "sort_order": 9,
         "is_system": false
+      },
+      {
+        "code": "dosa",
+        "name": "DOSA",
+        "sort_order": 10,
+        "is_system": false
+      },
+      {
+        "code": "international",
+        "name": "Gasto internacional",
+        "sort_order": 11,
+        "is_system": false
       }
     ],
     "units": [

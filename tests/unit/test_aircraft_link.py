@@ -4,6 +4,7 @@ from app.utils.aircraft_link import (
     MODEL_INACTIVE,
     REGIME_MISMATCH,
     align_aircraft_link,
+    copy_regime,
     sheet_regime,
 )
 
@@ -68,6 +69,15 @@ def test_an_inactive_model_is_refused():
     )
     assert error == ("aircraft", MODEL_INACTIVE)
     assert "aircraft_brand" not in payload
+
+
+def test_the_chosen_regime_is_the_regulation_of_the_flight():
+    payload = {"regime": "rav_91", "governing_rav": "rav_121"}
+    copy_regime(payload, regime_key="regime", governing_key="governing_rav")
+    assert payload["governing_rav"] == "rav_91"
+    untouched = {"governing_rav": "rav_121"}
+    copy_regime(untouched, regime_key="regime", governing_key="governing_rav")
+    assert untouched["governing_rav"] == "rav_121"
 
 
 def test_a_tail_without_a_model_link_does_not_invent_one():

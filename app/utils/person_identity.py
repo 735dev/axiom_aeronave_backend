@@ -1,9 +1,9 @@
 """Identity rules for a client and for a person on a manifest.
 
-A national person is identified by cédula. A foreign person needs a passport number.
-An international operation also needs the passport number and its expiry for every
-person, including nationals. The directory does not know the flight, so expiry stays
-optional there.
+A Venezuelan is identified by cédula and can fly inside the country without a
+passport. A foreigner needs a passport that covers the last day of the trip.
+An international operation also needs that passport for every person, including
+Venezuelans. The directory does not know the flight, so expiry stays optional there.
 """
 
 from __future__ import annotations
@@ -46,6 +46,20 @@ def _shown(day: date) -> str:
     return day.strftime("%d/%m/%Y")
 
 
+def _venezuelan(nationality: str | None) -> bool:
+    return (nationality or "").strip().casefold() in {"ve", "ven", "venezuela"}
+
+
+def passport_must_cover(*, is_foreign: bool, nationality: str | None, international: bool) -> bool:
+    """True when this person cannot travel on the cédula alone."""
+    if international or is_foreign:
+        return True
+    nation = (nationality or "").strip()
+    if not nation:
+        return False
+    return not _venezuelan(nation)
+
+
 def manifest_issue(
     *,
     full_name: str,
@@ -76,7 +90,17 @@ def manifest_issue(
         return "En un vuelo internacional cada persona necesita la fecha de vencimiento del pasaporte."
     if passport_expires_on is not None and birth_date is not None and passport_expires_on < birth_date:
         return "La fecha de vencimiento del pasaporte no puede ser anterior al nacimiento."
-    if passport_expires_on is not None and travel_on is not None and passport_expires_on < travel_on:
+    must_cover = passport_must_cover(
+        is_foreign=is_foreign, nationality=nationality, international=international
+    )
+    if must_cover and travel_on is not None and passport_expires_on is None and not international:
+        return "Una persona extranjera necesita la fecha de vencimiento del pasaporte."
+    if (
+        must_cover
+        and passport_expires_on is not None
+        and travel_on is not None
+        and passport_expires_on < travel_on
+    ):
         who = (full_name or "").strip() or "esta persona"
         return (
             f"El pasaporte de {who} vence el {_shown(passport_expires_on)}, "

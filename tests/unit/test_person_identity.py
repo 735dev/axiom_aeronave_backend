@@ -58,7 +58,41 @@ def test_a_passport_must_still_be_valid_on_the_trip():
         )
         is None
     )
-    assert issue(passport_expires_on=date(1980, 1, 1), travel_on=trip)
+    assert issue(passport_expires_on=date(2026, 8, 18), travel_on=trip) is None
+
+
+def test_a_venezuelan_cedula_ignores_an_old_passport_on_a_domestic_flight():
+    trip = date(2026, 12, 11)
+    assert (
+        issue(
+            nationality="Venezuela",
+            passport_number="233123131",
+            passport_expires_on=date(2026, 12, 3),
+            travel_on=trip,
+        )
+        is None
+    )
+
+
+def test_a_foreigner_needs_a_passport_that_covers_the_domestic_trip():
+    trip = date(2026, 12, 11)
+    missing = issue(
+        is_foreign=True,
+        nationality="Colombia",
+        document="",
+        passport_number="AB123",
+        travel_on=trip,
+    )
+    assert missing is not None and "vencimiento" in missing
+    expired = issue(
+        is_foreign=True,
+        nationality="Colombia",
+        document="",
+        passport_number="AB123",
+        passport_expires_on=date(2026, 12, 3),
+        travel_on=trip,
+    )
+    assert expired is not None and "03/12/2026" in expired and "11/12/2026" in expired
 
 
 def test_name_nationality_and_birth_date_are_always_required():
