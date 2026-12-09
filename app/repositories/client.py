@@ -86,6 +86,15 @@ class PersonRepository(AuditedRepository[Person]):
         )
         return (await self.session.execute(query)).scalars().first()
 
+    async def of_client(self, client_id: UUID) -> list[Person]:
+        """Active people of one client, the list the manifest offers to pick from."""
+        query = (
+            select(Person)
+            .where(Person.client_id == client_id, Person.is_active.is_(True))
+            .order_by(Person.full_name)
+        )
+        return list((await self.session.execute(query)).scalars().all())
+
     async def apply(self, person: Person, values: dict[str, Any]) -> Person:
         for key, value in values.items():
             setattr(person, key, value)

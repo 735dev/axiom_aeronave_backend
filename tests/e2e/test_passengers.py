@@ -112,6 +112,24 @@ class TestManifest:
         await put(ops, op, [person("Solo Uno")])
         assert [p["full_name"] for p in await manifest(ops, op)] == ["Solo Uno"]
 
+    async def test_the_manifest_must_name_every_selected_person(self, ops):
+        op = await make_operation(
+            ops,
+            passengers_adults=2,
+            passengers_minors=1,
+            passengers_seniors=0,
+        )
+        assert op["payload"]["passengers"] == 3
+        short = await put(ops, op, [person("Uno"), person("Dos")])
+        assert short.status_code == 422
+        assert "3" in short.text
+        assert await manifest(ops, op) == []
+        saved = await put(ops, op, [person("Uno"), person("Dos"), person("Tres")])
+        assert saved.status_code == 200
+        assert len(saved.json()) == 3
+        assert (await put(ops, op, [])).status_code == 422
+        assert len(await manifest(ops, op)) == 3
+
     async def test_an_empty_list_clears_the_manifest(self, ops):
         op = await make_operation(ops)
         await put(ops, op, [MARIA])
@@ -315,14 +333,18 @@ class TestSearch:
 
     async def test_two_different_people_stay_apart(self, admin):
         t = tag()
-        await put(admin, await make_operation(admin), [person(f"Rodríguez {t}"), person(f"Pérez {t}")])
+        await put(
+            admin, await make_operation(admin), [person(f"Rodríguez {t}"), person(f"Pérez {t}")]
+        )
         hits = await found(admin, f"rodriguez {t}")
         assert len(hits) == 1 and hits[0]["full_name"].startswith("Rodríguez")
 
     async def test_the_same_person_on_many_operations_is_one_result(self, admin):
         number = f"{uuid.uuid4().int % 10**8:08d}"
         for _ in range(3):
-            await put(admin, await make_operation(admin), [person("Viajero Frecuente", f"V{number}")])
+            await put(
+                admin, await make_operation(admin), [person("Viajero Frecuente", f"V{number}")]
+            )
         hits = await found(admin, number)
         assert len(hits) == 1 and len(hits[0]["operations"]) == 3
 

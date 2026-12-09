@@ -1178,28 +1178,24 @@
           "sort_order": 12
         },
         {
-          "key": "person_flags",
-          "label": "Avisos de las personas",
-          "type": "checkbox_group",
+          "key": "passengers_disability",
+          "label": "Con discapacidad",
+          "type": "integer",
           "required": false,
-          "width": "full",
-          "options": [
-            {
-              "value": "disability",
-              "label": "Discapacidad"
-            },
-            {
-              "value": "wheelchair",
-              "label": "Silla de ruedas"
-            },
-            {
-              "value": "minor_permit",
-              "label": "Permiso de menor"
-            }
-          ],
+          "width": "half",
+          "help": "Cuántas personas. Como máximo, las que van a bordo.",
           "edit_permission": "operations.request",
-          "sort_order": 13,
-          "help": "Discapacidad, silla de ruedas o permiso de menor. Va antes de la ruta."
+          "sort_order": 13
+        },
+        {
+          "key": "passengers_wheelchair",
+          "label": "En silla de ruedas",
+          "type": "integer",
+          "required": false,
+          "width": "half",
+          "help": "Cuántas personas. Como máximo, las que van a bordo.",
+          "edit_permission": "operations.request",
+          "sort_order": 13
         },
         {
           "key": "origin",

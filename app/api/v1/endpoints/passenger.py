@@ -5,6 +5,8 @@ from fastapi_restful.cbv import cbv
 
 from app.api.base import ContractController
 from app.config.closing import MAX_PASSENGER_QUERY
+from app.api.v1.endpoints.person import PersonView
+from app.schemas.client import PersonRead
 from app.schemas.passenger import (
     ManifestBody,
     PassengerMatchRead,
@@ -43,6 +45,14 @@ def _manifest(rows) -> list[PassengerRead]:
 @cbv(manifest_router)
 class ManifestController(ContractController):
     service: PassengerService = Depends(get_passenger_service)
+
+    @manifest_router.get(
+        "/{id}/client-people/",
+        response_model=list[PersonRead],
+        summary="People of this operation's client",
+    )
+    async def client_people(self, id: UUID):
+        return [PersonView.from_person(person) for person in await self.service.client_people(id)]
 
     @manifest_router.get(
         "/{id}/passengers/", response_model=list[PassengerRead], summary="Manifest of an operation"

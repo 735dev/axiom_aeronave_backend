@@ -4,7 +4,7 @@ import uuid
 
 from tests.e2e.conftest import API
 from tests.e2e.test_passengers import manifest, person, put
-from tests.e2e.tickets_support import make_expense, make_operation, patch
+from tests.e2e.tickets_support import make_expense, make_operation, patch, ticket_url
 
 BORN = "1992-04-04"
 
@@ -106,12 +106,33 @@ class TestPeople:
         op = await make_operation(ops)
         assert (await patch(ops, op, client_id=client["id"])).status_code == 200
         number = f"V{uuid.uuid4().int % 10**8:08d}"
-        saved = (
-            await put(ops, op, [person("María Directorio", number, birth_date=BORN)])
-        ).json()
+        saved = (await put(ops, op, [person("María Directorio", number, birth_date=BORN)])).json()
         assert saved[0]["person_id"]
         listed = await ops.get(f"{API}/persons/", params={"client_id": client["id"]})
         assert any(row["document"] == number for row in listed.json()["data"])
+
+    async def test_the_pilot_picks_people_of_this_client_only(self, ops, general, pilot):
+        client = await create_client(general)
+        number = f"V{uuid.uuid4().int % 10**8:08d}"
+        created = await ops.post(
+            f"{API}/persons/",
+            json={
+                "client_id": client["id"],
+                "full_name": "Ana Ya Existe",
+                "nationality": "VE",
+                "birth_date": BORN,
+                "document": number,
+            },
+        )
+        assert created.status_code == 201, created.text
+        op = await make_operation(ops)
+        assert (await patch(ops, op, client_id=client["id"])).status_code == 200
+        assert (await pilot.get(f"{API}/persons/")).status_code == 403
+        listed = await pilot.get(ticket_url(op, "client-people/"))
+        assert listed.status_code == 200, listed.text
+        assert [row["document"] for row in listed.json()] == [number]
+        other = await make_operation(ops)
+        assert (await pilot.get(ticket_url(other, "client-people/"))).json() == []
 
     async def test_a_foreign_person_needs_a_passport_and_an_international_flight_needs_expiry(
         self, ops

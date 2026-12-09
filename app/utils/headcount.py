@@ -36,3 +36,21 @@ def stamp_headcount(fields: Any, payload: dict[str, Any]) -> None:
         total += number
     if seen:
         payload["passengers"] = total
+
+
+def manifest_size_issue(payload: dict[str, Any] | None, count: int) -> str | None:
+    """The named manifest has to be the people that were selected, one record each."""
+    expected = _number((payload or {}).get("passengers"))
+    if expected is None or count == expected:
+        return None
+    if expected == 1:
+        return (
+            "Seleccionaste 1 persona. Deben existir los datos de esa persona. "
+            f"Ahora hay {count}."
+        )
+    return (
+        f"Seleccionaste {expected} personas. Deben existir los datos de esas {expected}. "
+        f"Ahora hay {count}."
+    )
+
+

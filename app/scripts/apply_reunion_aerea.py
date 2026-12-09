@@ -48,7 +48,9 @@ INSTRUCTION = "operations.instruction"
 PILOT_STEP = "requirements"
 GROUND_STEP = "ground"
 AVSEC_STEP = "avsec"
-REMOVED = frozenset({"overnight", "exchange_rate", "clearance", "corrective_measure"})
+REMOVED = frozenset(
+    {"overnight", "exchange_rate", "clearance", "corrective_measure", "person_flags"}
+)
 LEAVE = frozenset(
     {
         "aircraft_reported",
@@ -127,7 +129,8 @@ ORDER = (
     "passengers_adults",
     "passengers_minors",
     "passengers_seniors",
-    "person_flags",
+    "passengers_disability",
+    "passengers_wheelchair",
     "origin",
     "date",
     "departure_time",
@@ -267,17 +270,17 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             width="full",
             depends_on="when:dangerous_goods",
         ),
-        "person_flags": _field(
-            key="person_flags",
-            label="Avisos de las personas",
-            type="checkbox_group",
-            width="full",
-            help="Discapacidad, silla de ruedas o permiso de menor. Va antes de la ruta.",
-            options=[
-                {"value": "disability", "label": "Discapacidad"},
-                {"value": "wheelchair", "label": "Silla de ruedas"},
-                {"value": "minor_permit", "label": "Permiso de menor"},
-            ],
+        "passengers_disability": _field(
+            key="passengers_disability",
+            label="Con discapacidad",
+            type="integer",
+            help="Cuántas personas. Como máximo, las que van a bordo.",
+        ),
+        "passengers_wheelchair": _field(
+            key="passengers_wheelchair",
+            label="En silla de ruedas",
+            type="integer",
+            help="Cuántas personas. Como máximo, las que van a bordo.",
         ),
         "actual_departure": _field(
             key="actual_departure",

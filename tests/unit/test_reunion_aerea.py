@@ -58,6 +58,28 @@ def test_the_operation_drops_the_corrective_measure_and_opens_a_return_date():
     assert by_key["return_date"]["edit_permission"] == "operations.request"
 
 
+def test_person_flags_become_counts():
+    from app.scripts.apply_reunion_aerea import upgrade_operation_fields
+
+    upgraded = upgrade_operation_fields(
+        {
+            "person_flags": {
+                "key": "person_flags",
+                "label": "Avisos de las personas",
+                "type": "checkbox_group",
+                "sort_order": 1,
+                "options": [],
+            }
+        }
+    )
+    keys = [row["key"] for row in upgraded]
+    assert "person_flags" not in keys
+    assert keys.index("passengers_disability") < keys.index("passengers_wheelchair")
+    by_key = {row["key"]: row for row in upgraded}
+    assert by_key["passengers_disability"]["type"] == "integer"
+    assert by_key["passengers_wheelchair"]["type"] == "integer"
+
+
 def test_when_depends_on_a_checkbox():
     fields = normalize_fields(
         [

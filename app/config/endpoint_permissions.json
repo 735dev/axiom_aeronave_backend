@@ -457,6 +457,14 @@
     "description": "Closing summary of an operation the caller can view; any other id is a 404.",
     "prefix_match": true
   },
+  "GET /api/v1/tickets/{id}/client-people/": {
+    "access": "permission",
+    "permissions": [
+      "tickets.view"
+    ],
+    "description": "People already saved for this operation's client. The service still requires passengers.view and returns nobody when the operation has no client.",
+    "prefix_match": true
+  },
   "GET /api/v1/tickets/{id}/passengers/": {
     "access": "permission",
     "permissions": [

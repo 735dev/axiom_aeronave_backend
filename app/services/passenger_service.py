@@ -18,6 +18,7 @@ from app.repositories.passenger import PassengerMatch, TicketPassengerRepository
 from app.repositories.ticket_support import TicketSupportRepository
 from app.services.base import ProjectService
 from app.utils.capacity import seat_limit, seat_message
+from app.utils.headcount import manifest_size_issue
 from app.utils.passengers import clean_query, document_query, fold_text
 from app.utils.person_identity import manifest_issue, person_document_key
 from app.utils.ticket_access import can_edit, viewable_type_codes
@@ -49,6 +50,21 @@ class PassengerService(ProjectService[Ticket]):
                 "forbidden", "No tienes permiso para ver el personal de esta operación."
             )
         return await self.repository.manifest(ticket.id)
+
+    async def client_people(self, id: UUID):  # noqa: A002
+        """People already saved for this operation's client.
+
+        Whoever can read the manifest can pick them. The global directory stays behind
+        `persons.view`, so a pilot does not browse every client.
+        """
+        ticket = await self._operation(id)
+        if not self._may_read_people():
+            raise TicketError(
+                "forbidden", "No tienes permiso para ver el personal de esta operación."
+            )
+        if ticket.client_id is None:
+            return []
+        return await self.persons.of_client(ticket.client_id)
 
     async def replace(self, id: UUID, data: Any) -> list[TicketPassenger]:  # noqa: A002
         body = data.model_dump() if hasattr(data, "model_dump") else dict(data)
@@ -122,6 +138,9 @@ class PassengerService(ProjectService[Ticket]):
                     "document_key": key,
                 }
             )
+        mismatch = manifest_size_issue(ticket.payload, len(rows))
+        if mismatch:
+            raise PassengerError("validation", mismatch, "passengers")
         await self._guard_manifest_seats(ticket, len(rows))
         return await self.repository.replace_manifest(ticket, rows)
 
