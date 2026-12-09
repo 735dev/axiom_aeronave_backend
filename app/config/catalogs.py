@@ -64,6 +64,11 @@ CATALOG_DEFINITIONS = (
     ),
     CatalogDefinition("fbos", "FBO", "Operadores de apoyo en tierra (FBO) con los que se trabaja"),
     CatalogDefinition(
+        "fbo_services",
+        "Servicios del FBO",
+        "Servicios de cada FBO. El dato adicional es el código del FBO",
+    ),
+    CatalogDefinition(
         "fuel_suppliers",
         "Proveedores de combustible",
         "Brokers y proveedores de combustible de las operaciones",
