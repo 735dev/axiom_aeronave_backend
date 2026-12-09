@@ -40,10 +40,9 @@ logger = logging.getLogger(__name__)
 DEMO_PASSWORD = "demo1234"
 # These catalogs are the operation's master data. A database that already has the code
 # still receives the name, the sheet and the active flag from the seed.
+# Brands and models stay as an administrator left them: the catalog screens edit those names.
 REFRESHED_CATALOGS = frozenset(
     {
-        "aircraft_brands",
-        "aircraft_models",
         "aircrafts",
         "aircraft_sheets",
         "airports",

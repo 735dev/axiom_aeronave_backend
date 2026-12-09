@@ -40,7 +40,7 @@ CATALOG_DEFINITIONS = (
     CatalogDefinition(
         "aircraft_models",
         "Modelos de aeronave",
-        "Modelos por marca (el campo extra lleva el código de la marca)",
+        "Cada modelo pertenece a una marca. El nombre es el que se ve en la aeronave.",
     ),
     CatalogDefinition(
         "aircrafts",

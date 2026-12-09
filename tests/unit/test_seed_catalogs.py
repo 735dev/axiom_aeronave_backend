@@ -29,3 +29,10 @@ def test_other_catalogs_keep_an_administrator_edit():
     current = SimpleNamespace(name="Hielo", extra=None, sort_order=1, is_active=True)
     item = {"name": "Hielo y consumibles", "sort_order": 1}
     assert not catalog_needs_refresh("expense_concepts", current, item)
+
+
+def test_a_renamed_brand_or_model_keeps_the_administrator_name():
+    current = SimpleNamespace(name="Beechcraft King", extra="beechcraft", sort_order=1, is_active=True)
+    item = {"name": "King Air 200", "extra": "beechcraft", "sort_order": 1}
+    assert not catalog_needs_refresh("aircraft_brands", current, item)
+    assert not catalog_needs_refresh("aircraft_models", current, item)
