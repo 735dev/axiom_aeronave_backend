@@ -49,6 +49,27 @@ class TicketPassengerRepository(TicketRepository):
         query = select(TicketType.code).where(TicketType.is_root.is_(True))
         return set((await self.session.execute(query)).scalars().all())
 
+    async def open_trips(
+        self, document_keys: list[str], exclude_id: Any | None
+    ) -> list[tuple[TicketPassenger, Ticket]]:
+        """Open operations where these people already have a seat."""
+        keys = [key for key in document_keys if key]
+        if not keys:
+            return []
+        query = (
+            select(TicketPassenger, Ticket)
+            .join(Ticket, Ticket.id == TicketPassenger.ticket_id)
+            .join(TicketTypeStatus, Ticket.status_id == TicketTypeStatus.id)
+            .where(
+                TicketPassenger.document_key.in_(keys),
+                TicketPassenger.anonymized_at.is_(None),
+                TicketTypeStatus.is_final.is_(False),
+            )
+        )
+        if exclude_id is not None:
+            query = query.where(Ticket.id != exclude_id)
+        return list((await self.session.execute(query)).all())
+
     async def manifest(self, ticket_id: Any) -> list[TicketPassenger]:
         query = (
             select(TicketPassenger)

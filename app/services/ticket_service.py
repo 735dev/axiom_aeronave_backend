@@ -72,7 +72,14 @@ from app.utils.capacity import seat_limit, seat_message
 from app.config.runway import blocked_airport, runway_message
 from app.utils.airport_control import permit_problem, uncontrolled_points
 from app.utils.operation_scope import route_points, scope_for
-from app.utils.reservation import departure_slot, reservation_message
+from app.repositories.passenger import TicketPassengerRepository
+from app.utils.person_identity import person_document_key
+from app.utils.reservation import (
+    occupation,
+    occupied_message,
+    overlaps,
+    passenger_busy_message,
+)
 from app.utils.route_order import flight_bounds, flight_notes, flight_title, route_order_problem
 from app.utils.quick_log import flight_time_problem
 from app.utils.report_progress import status_for_rules
@@ -572,25 +579,75 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
     ) -> None:
         if ticket_type.code != OPERATION_TYPE_CODE or not aircraft:
             return
-        day = payload.get("date")
-        hour = departure_slot(payload.get("departure_time"))
-        if not isinstance(day, str) or not day.strip() or hour is None:
+        window = occupation(payload)
+        if window is None:
             return
-        others = await self.repository.open_reservation(aircraft, day.strip(), exclude_id)
+        others = await self.repository.open_on_tail(aircraft, exclude_id)
         taken = next(
             (
                 item
                 for item in others
-                if departure_slot((item.payload or {}).get("departure_time")) == hour
+                if (other := occupation(item.payload or {})) is not None and overlaps(window, other)
             ),
             None,
         )
         if taken is not None:
             raise TicketError(
                 "validation",
-                reservation_message(aircraft, day.strip(), hour, taken.code),
+                occupied_message(aircraft, taken.code, taken.payload or {}),
                 field="departure_time",
             )
+
+    async def _reject_busy_passengers(
+        self,
+        ticket_type: TicketType,
+        payload: dict[str, Any],
+        people: list[dict[str, Any]] | None,
+        exclude_id: Any | None,
+    ) -> None:
+        """A person already seated on another open flight cannot board this one at the same time."""
+        if ticket_type.code != OPERATION_TYPE_CODE:
+            return
+        window = occupation(payload)
+        if window is None:
+            return
+        repo = TicketPassengerRepository(self.repository.session)
+        if people is None:
+            if exclude_id is None:
+                return
+            seated = [
+                (row.full_name, row.document_key)
+                for row in await repo.manifest(exclude_id)
+                if row.document_key and row.anonymized_at is None
+            ]
+        else:
+            seated = []
+            for item in people:
+                raw = item.model_dump() if hasattr(item, "model_dump") else item
+                if not isinstance(raw, dict):
+                    continue
+                key = person_document_key(raw.get("document"), raw.get("passport_number"))
+                if not key:
+                    continue
+                name = " ".join(str(raw.get("full_name") or "").split()) or key
+                seated.append((name, key))
+        if not seated:
+            return
+        trips = await repo.open_trips([key for _, key in seated], exclude_id)
+        by_key: dict[str, list[tuple[Any, Ticket]]] = {}
+        for passenger, ticket in trips:
+            by_key.setdefault(passenger.document_key, []).append((passenger, ticket))
+        for name, key in seated:
+            for _passenger, ticket in by_key.get(key, []):
+                other = occupation(ticket.payload or {})
+                if other is None or not overlaps(window, other):
+                    continue
+                aircraft = ticket.aircraft_code or str((ticket.payload or {}).get("aircraft") or "")
+                raise TicketError(
+                    "validation",
+                    passenger_busy_message(name, aircraft, ticket.code, ticket.payload or {}),
+                    field="departure_time",
+                )
 
     async def _official_quote(self, currency: str):
         try:
@@ -924,6 +981,9 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         )
         relations = await self._derived_relations(ticket_type, body, aircraft_code, relations)
         await self._reject_double_booking(ticket_type, body, aircraft_code, None)
+        await self._reject_busy_passengers(
+            ticket_type, body, data.get("passengers") or None, None
+        )
 
         if ticket_type.is_root and registration:
             number = await self.repository.next_number(numbering.operation_series(registration, yy))
@@ -1170,6 +1230,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             values.get("aircraft_code", ticket.aircraft_code),
             ticket.id,
         )
+        await self._reject_busy_passengers(ticket_type, merged, None, ticket.id)
         date_field = ticket_type.field_by_role(FieldRole.ACCOUNTING_DATE.value)
         if date_field and date_field.key in checked.changed:
             created_day = ticket.created_at.astimezone(

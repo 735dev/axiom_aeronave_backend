@@ -164,19 +164,13 @@ class TicketRepository(AuditedRepository[Ticket]):
         ).returning(TicketCounter.last_value)
         return int((await self.session.execute(insert)).scalar_one())
 
-    async def open_reservation(
-        self,
-        aircraft: str,
-        day: str,
-        exclude_id: Any | None,
-    ) -> list[Ticket]:
-        """Open operations of this tail on this calendar day. The hour is compared outside."""
+    async def open_on_tail(self, aircraft: str, exclude_id: Any | None) -> list[Ticket]:
+        """Open operations of this tail. A finished or cancelled one no longer occupies it."""
         query = (
             select(Ticket)
             .join(TicketTypeStatus, Ticket.status_id == TicketTypeStatus.id)
             .where(
                 Ticket.aircraft_code == aircraft,
-                Ticket.payload["date"].astext == day,
                 TicketTypeStatus.is_final.is_(False),
             )
         )

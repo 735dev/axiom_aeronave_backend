@@ -21,6 +21,7 @@ from app.utils.capacity import seat_limit, seat_message
 from app.utils.headcount import manifest_size_issue
 from app.utils.passengers import clean_query, document_query, fold_text
 from app.utils.person_identity import manifest_issue, person_document_key
+from app.utils.reservation import occupation, overlaps, passenger_busy_message
 from app.utils.ticket_access import can_edit, viewable_type_codes
 
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
@@ -142,7 +143,31 @@ class PassengerService(ProjectService[Ticket]):
         if mismatch:
             raise PassengerError("validation", mismatch, "passengers")
         await self._guard_manifest_seats(ticket, len(rows))
+        await self._reject_same_hour(ticket, rows)
         return await self.repository.replace_manifest(ticket, rows)
+
+    async def _reject_same_hour(self, ticket: Ticket, rows: list[dict[str, Any]]) -> None:
+        window = occupation(ticket.payload or {})
+        if window is None:
+            return
+        seated = [(row["full_name"], row["document_key"]) for row in rows if row.get("document_key")]
+        if not seated:
+            return
+        trips = await self.repository.open_trips([key for _, key in seated], ticket.id)
+        by_key: dict[str, list[tuple[Any, Ticket]]] = {}
+        for passenger, other in trips:
+            by_key.setdefault(passenger.document_key, []).append((passenger, other))
+        for name, key in seated:
+            for _passenger, other in by_key.get(key, []):
+                there = occupation(other.payload or {})
+                if there is None or not overlaps(window, there):
+                    continue
+                aircraft = other.aircraft_code or str((other.payload or {}).get("aircraft") or "")
+                raise PassengerError(
+                    "validation",
+                    passenger_busy_message(name, aircraft, other.code, other.payload or {}),
+                    "passengers",
+                )
 
     async def _guard_manifest_seats(self, ticket: Ticket, count: int) -> None:
         aircraft = (ticket.payload or {}).get("aircraft")

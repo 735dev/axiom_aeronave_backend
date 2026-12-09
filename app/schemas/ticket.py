@@ -26,6 +26,7 @@ from app.config.tickets import (
 from app.schemas.attachment import AttachmentRead
 from app.schemas.closing import ClosingStampRead
 from app.schemas.common import OptionalText, RequestModel
+from app.schemas.passenger import PassengerBody
 from app.schemas.reading import ExtractedFieldRead, ExtractionRead  # noqa: F401
 from app.utils.ticket_payload import visible_payload
 
@@ -55,6 +56,7 @@ class TicketCreate(RequestModel):
     relations: list[RelationBody] = Field(default_factory=list, max_length=MAX_RELATIONS)
     payload: dict[str, Any] = Field(default_factory=dict)
     client_id: UUID | None = None
+    passengers: list[PassengerBody] = Field(default_factory=list)
 
     _due = field_validator("due_at")(_aware)
 
