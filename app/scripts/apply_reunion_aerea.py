@@ -123,6 +123,7 @@ ORDER = (
     "kind",
     "service_type",
     "service_condition",
+    "passenger_mode",
     "passengers",
     "passengers_adults",
     "passengers_minors",
@@ -229,6 +230,20 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             label="Fecha de retorno",
             type="date",
             help="Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+        ),
+        "passenger_mode": _field(
+            key="passenger_mode",
+            label="Cómo se indican las personas",
+            type="select",
+            width="full",
+            options=[
+                {"value": "counts", "label": "Solo cantidades"},
+                {"value": "people", "label": "Lista de personas"},
+            ],
+            help=(
+                "Una sola forma. Cantidades cuando aún no se conocen las personas. "
+                "La lista usa la fecha de nacimiento y, si hay escala, quién se baja."
+            ),
         ),
         "passengers_adults": _field(
             key="passengers_adults",

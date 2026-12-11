@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.config.closing import MAX_PASSENGER_QUERY
 from app.exceptions.closing import PassengerError
@@ -20,6 +21,14 @@ from app.repositories.ticket_support import TicketSupportRepository
 from app.services.base import ProjectService
 from app.utils.capacity import seat_limit, seat_message
 from app.utils.headcount import manifest_size_issue
+from app.utils.passenger_mode import (
+    MODE_COUNTS,
+    MODE_PEOPLE,
+    age_group,
+    flight_day,
+    landing_problem,
+    write_people_counts,
+)
 from app.utils.passengers import clean_query, document_query, fold_text
 from app.utils.person_identity import manifest_issue, person_document_key, travel_day
 from app.utils.reservation import occupation, overlaps, passenger_busy_message
@@ -123,25 +132,43 @@ class PassengerService(ProjectService[Ticket]):
                     "passengers",
                 )
             person_id = await self._linked_person(ticket, item, name, document, passport, key)
+            born = item.get("birth_date")
+            where = (item.get("alights_at") or "").strip().upper() or None
+            off = landing_problem(ticket.payload, where)
+            if off:
+                raise PassengerError("validation", off, "passengers")
             rows.append(
                 {
                     "full_name": name,
                     "document": document,
                     "nationality": str(item.get("nationality") or "").strip() or None,
-                    "birth_date": item.get("birth_date"),
+                    "birth_date": born,
                     "is_foreign": bool(item.get("is_foreign")),
                     "passport_number": passport,
                     "passport_expires_on": item.get("passport_expires_on"),
                     "person_id": person_id,
                     "passport_ref": reference,
-                    "is_minor": bool(item.get("is_minor")),
+                    "is_minor": age_group(born, flight_day(ticket.payload)) == "minor",
                     "has_disability": bool(item.get("has_disability")),
                     "needs_wheelchair": bool(item.get("needs_wheelchair")),
                     "has_minor_permit": bool(item.get("has_minor_permit")),
+                    "alights_at": where,
                     "name_key": fold_text(name),
                     "document_key": key,
                 }
             )
+        mode = (ticket.payload or {}).get("passenger_mode")
+        if mode == MODE_COUNTS:
+            raise PassengerError(
+                "validation",
+                "Esta operación indica las personas por cantidades, no por lista.",
+                "passengers",
+            )
+        if mode == MODE_PEOPLE:
+            payload = dict(ticket.payload or {})
+            write_people_counts(payload, [row["birth_date"] for row in rows], flight_day(payload))
+            ticket.payload = payload
+            flag_modified(ticket, "payload")
         mismatch = manifest_size_issue(ticket.payload, len(rows))
         if mismatch:
             raise PassengerError("validation", mismatch, "passengers")

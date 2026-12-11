@@ -30,6 +30,7 @@ class PassengerBody(RequestModel):
     has_disability: bool = False
     needs_wheelchair: bool = False
     has_minor_permit: bool = False
+    alights_at: OptionalText = Field(default=None, max_length=10)
 
 
 class ManifestBody(RequestModel):
@@ -51,6 +52,7 @@ class PassengerRead(BaseModel):
     has_disability: bool = False
     needs_wheelchair: bool = False
     has_minor_permit: bool = False
+    alights_at: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

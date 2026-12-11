@@ -32,6 +32,8 @@ class TicketPassenger(IdMixin, TimestampMixin, Base):
     has_disability: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     needs_wheelchair: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     has_minor_permit: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Airport where this person gets off. Empty means the final destination.
+    alights_at: Mapped[str | None] = mapped_column(String(10))
     # Reference to the stored passport image (a support of the same operation). Only the
     # reference lives here: the file itself belongs to the attachments module.
     passport_ref: Mapped[UUID | None] = mapped_column(UUID_TYPE)

@@ -269,6 +269,7 @@ BRIEFING_KEYS = frozenset(
         "kind",
         "service_type",
         "service_condition",
+        "passenger_mode",
         "passengers",
         "passengers_adults",
         "passengers_minors",

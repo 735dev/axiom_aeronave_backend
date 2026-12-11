@@ -13,7 +13,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.config.settings import get_settings
@@ -46,6 +46,7 @@ from app.config.tickets import (
 from app.exceptions.tickets import TicketError
 from app.integrations.receipt_reader import ReadHints
 from app.models.access import AppUser, Role
+from app.models.passenger import TicketPassenger
 from app.models.calendar_event import CalendarEvent, CalendarEventAssignee
 from app.models.ticket import Ticket, TicketExtraction, TicketType, TicketTypeStatus
 from app.repositories.calendar_event import CalendarEventRepository
@@ -72,6 +73,13 @@ from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
 from app.utils.fixed_expenses import concepts_to_register, fixed_price
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.headcount import stamp_headcount
+from app.utils.passenger_mode import (
+    MODE_COUNTS,
+    MODE_PEOPLE,
+    clear_people_counts,
+    flight_day,
+    write_people_counts,
+)
 from app.utils.capacity import seat_limit, seat_message
 from app.config.runway import blocked_airport, runway_message
 from app.utils.airport_control import permit_problem, uncontrolled_points
@@ -438,7 +446,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         await self._stamp_scope(ticket_type, result.payload)
         await self._guard_route(ticket_type, result.payload)
         stamp_headcount(ticket_type.fields, result.payload)
-        await self._guard_seats(ticket_type, result.payload)
+        if result.payload.get("passenger_mode") != MODE_PEOPLE:
+            await self._guard_seats(ticket_type, result.payload)
         problem = flight_time_problem(result.payload)
         if problem:
             raise TicketError("validation", problem, field=ARRIVAL_KEY)
@@ -522,6 +531,30 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         problem = permit_problem(payload, uncontrolled_points(points, controls))
         if problem:
             raise TicketError("validation", problem, field="inac_permit")
+
+    async def _exclusive_people(self, ticket: Ticket, payload: dict[str, Any]) -> None:
+        """Counts erase the list. The list replaces the counts. An unset mode leaves both."""
+        mode = payload.get("passenger_mode")
+        if mode == MODE_COUNTS:
+            await self.repository.session.execute(
+                delete(TicketPassenger).where(TicketPassenger.ticket_id == ticket.id)
+            )
+            return
+        if mode != MODE_PEOPLE:
+            return
+        births = list(
+            (
+                await self.repository.session.execute(
+                    select(TicketPassenger.birth_date).where(
+                        TicketPassenger.ticket_id == ticket.id
+                    )
+                )
+            ).scalars()
+        )
+        if births:
+            write_people_counts(payload, list(births), flight_day(payload))
+        else:
+            clear_people_counts(payload)
 
     async def _guard_seats(self, ticket_type: TicketType, payload: dict[str, Any]) -> None:
         """The age-group total cannot pass the passenger seats on the sheet."""
@@ -1382,6 +1415,9 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         parent = await self.repository.get_internal(ticket.parent_id) if ticket.parent_id else None
         # The rate stays frozen: editing a note must not revalue an old expense.
         money = await self._value_money(ticket_type, merged, parent, _money_of(ticket))
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            await self._exclusive_people(ticket, merged)
+            await self._guard_seats(ticket_type, merged)
         values["payload"] = merged
         values.update(_money_columns(money))
         await self._reject_double_booking(

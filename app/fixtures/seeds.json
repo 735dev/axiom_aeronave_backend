@@ -1187,6 +1187,26 @@
           "help": "Ida y vuelta, solo dejar y solo buscar no van juntos. Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
         },
         {
+          "key": "passenger_mode",
+          "label": "Cómo se indican las personas",
+          "type": "select",
+          "required": false,
+          "width": "full",
+          "options": [
+            {
+              "value": "counts",
+              "label": "Solo cantidades"
+            },
+            {
+              "value": "people",
+              "label": "Lista de personas"
+            }
+          ],
+          "help": "Una sola forma. Cantidades cuando aún no se conocen las personas. La lista usa la fecha de nacimiento y, si hay escala, quién se baja.",
+          "edit_permission": "operations.request",
+          "sort_order": 9
+        },
+        {
           "key": "passengers",
           "label": "Personas",
           "type": "integer",
