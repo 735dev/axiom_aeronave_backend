@@ -98,13 +98,13 @@ async def test_a_fresh_database_already_has_the_four_signatures(scratch):
     after = await snapshot(scratch)
     assert [s[0] for s in after["operation"] if s[1]] == SIGNING
     assert after["avsec"] == 1
-    assert after["signers"] == ["avsec", "executive", "maintenance", "pilot"]
+    assert after["signers"] == ["avsec", "copilot", "executive", "maintenance", "pilot"]
 
 
 async def test_the_script_upgrades_an_old_database_and_is_idempotent(scratch):
     await revert_to_before_the_change(scratch)
     old = await snapshot(scratch)
-    assert [s[0] for s in old["operation"]][-1] == "signature" and old["avsec"] == 0
+    assert "signature" in [s[0] for s in old["operation"]] and old["avsec"] == 0
     assert old["signers"] == []
 
     first = run("-m", "app.scripts.apply_tvoa_signatures")
@@ -114,7 +114,14 @@ async def test_the_script_upgrades_an_old_database_and_is_idempotent(scratch):
     codes = [s[0] for s in upgraded["operation"]]
     assert "signature" not in codes
     assert [s[0] for s in upgraded["operation"] if s[1]] == SIGNING
-    assert codes[:4] == ["planning", "requirements", "ground", "technical"]
+    assert [s[0] for s in upgraded["operation"] if not s[1]] == [
+        "planning",
+        "ground",
+        "requirements",
+        "avsec",
+        "technical",
+        "administration",
+    ]
     assert {s[0]: s[3] for s in upgraded["operation"] if s[1]} == {
         "sign_captain": "pilot",
         "sign_maintenance": "maintenance",

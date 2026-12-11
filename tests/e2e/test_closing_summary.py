@@ -298,7 +298,13 @@ class TestBlockers:
 
 class TestSigners:
     async def test_lists_the_four_signatures_in_order(self, ops):
-        signers = (await closing(ops, await make_operation(ops)))["signers"]
+        plain = (await closing(ops, await make_operation(ops)))["signers"]
+        assert [x["step_code"] for x in plain] == [
+            "sign_captain",
+            "sign_maintenance",
+            "sign_general",
+        ]
+        signers = (await closing(ops, await make_operation(ops, fbo_processed=True)))["signers"]
         assert [x["step_code"] for x in signers] == list(SIGNING_STEPS)
         assert [x["role_name"] for x in signers] == [
             "Piloto",
@@ -320,7 +326,7 @@ class TestSigners:
     async def test_each_role_can_sign_only_its_own_step(
         self, ops, admin, pilot, maintenance, avsec, general
     ):
-        op = await make_operation(ops)
+        op = await make_operation(ops, fbo_processed=True)
 
         def can(body):
             return [x["step_code"] for x in body["signers"] if x["can_sign"]]
@@ -342,7 +348,7 @@ class TestSigners:
         assert first["can_sign"] is False
 
     async def test_signing_without_a_stored_signature_does_not_count_as_signed(self, ops):
-        op = await make_operation(ops)
+        op = await make_operation(ops, fbo_processed=True)
         signer = await signer_of(ops, "sign_avsec", with_signature=False)
         assert (await decide(signer, op, "sign_avsec")).status_code == 201
         entry = next(

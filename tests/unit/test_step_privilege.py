@@ -48,6 +48,22 @@ def test_decide_any_may_write_a_step_field_locked_to_another_role():
     assert "route_note" in loose.forbidden
 
 
+def test_decide_any_does_not_open_a_loose_field_sharing_the_step_permission():
+    fields = [
+        field("dosa_noted", step_code="planning", edit_permission="operations.instruction"),
+        field("fbo_processed", edit_permission="operations.instruction"),
+    ]
+    held = held_for_step_write(frozenset({PERM_DECIDE_ANY}), fields)
+    step = validate_payload(
+        fields, {"dosa_noted": "anotado"}, existing={}, creating=False, held=held, catalogs={}
+    )
+    loose = validate_payload(
+        fields, {"fbo_processed": "si"}, existing={}, creating=False, held=held, catalogs={}
+    )
+    assert "dosa_noted" in step.changed
+    assert "fbo_processed" in loose.forbidden
+
+
 def test_the_step_role_still_cannot_write_a_field_it_does_not_hold():
     fields = [
         field("corrective_action", step_code="diagnosis", edit_permission="tickets.edit.technical_report"),

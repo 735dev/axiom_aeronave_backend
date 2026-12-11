@@ -50,7 +50,7 @@ async def seal_closing(context: TicketContext) -> None:
     repository = service.closings
     by_step = {d.step_code: d for d in ticket.decisions}
     signatures: list[dict] = []
-    for step in ticket.type.signing_steps:
+    for step in rules.applicable_signing_steps(ticket):
         decision = by_step.get(step.code)
         if decision is None or decision.decision != DecisionValue.DONE.value or not decision.signed:
             return

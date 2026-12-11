@@ -38,11 +38,17 @@ def decision(code, *, done=True, signed=True):
     )
 
 
-def root(steps, decisions):
+def root(steps, decisions, payload=None):
     ticket_type = SimpleNamespace(
         steps=steps, signing_steps=[s for s in steps if s.requires_signature]
     )
-    return SimpleNamespace(id=uuid4(), code="OP-1", type=ticket_type, decisions=decisions)
+    return SimpleNamespace(
+        id=uuid4(),
+        code="OP-1",
+        type=ticket_type,
+        decisions=decisions,
+        payload={"fbo_processed": True} if payload is None else payload,
+    )
 
 
 def four():
@@ -100,6 +106,18 @@ class TestBlockers:
     def test_all_signed_leaves_no_blocker(self):
         decisions = [decision(c) for c in ROLES]
         assert rules.blockers(root(four(), decisions), [], {}, []) == []
+
+    def test_without_an_fbo_avsec_is_not_demanded(self):
+        signed = [decision(code) for code in ROLES if code != "sign_avsec"]
+        flight = root(four(), signed, payload={})
+        assert rules.signature_problem(flight) is None
+        assert rules.blockers(flight, [], {}, []) == []
+        found = rules.blockers(root(four(), [], payload={}), [], {}, [])
+        assert [b.step_code for b in found] == [
+            "sign_captain",
+            "sign_maintenance",
+            "sign_general",
+        ]
 
 
 class FakeRepository:

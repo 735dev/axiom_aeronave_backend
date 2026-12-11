@@ -9,7 +9,7 @@ from tests.e2e.tickets_support import (
     ticket_url,
 )
 
-STEPS = ["planning", "requirements", "ground", "technical"]
+STEPS = ["planning", "requirements", "ground", "technical", "administration"]
 
 
 async def report_of(api, op):
@@ -121,6 +121,9 @@ class TestAutomaticTechnicalReport:
     async def test_the_report_that_found_something_can_be_solved_too(self, admin):
         op = await make_operation(admin)
         report = await report_of(admin, op)
+        # A report with no finding closes as soon as the crew step is recorded.
+        marked = await patch(admin, report, payload={"has_finding": True, "description": "Fuga"})
+        assert marked.status_code == 200, marked.text
         await patch(admin, report, status_code="in_review")
         refused = await patch(admin, report, status_code="solved")
         assert refused.status_code == 422 and "pasos" in refused.json()["detail"].lower()
@@ -137,7 +140,8 @@ class TestAutomaticTechnicalReport:
                 ticket_url(report, "decisions/"), json={"step_code": step, "decision": "done"}
             )
             assert r.status_code == 201, r.text
-        assert (await patch(admin, report, status_code="solved")).status_code == 200
+        solved = await get_ticket(admin, report)
+        assert solved["status_code"] == "solved" and solved["status_is_final"] is True
         await decide_all(admin, op)
         assert (await patch(admin, op, status_code="closed")).status_code == 200
 

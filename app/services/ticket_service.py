@@ -30,6 +30,7 @@ from app.config.tickets import (
     CURRENCY_CATALOG,
     EXCHANGE_RATE_KEY,
     PERM_DECIDE_ANY,
+    PERM_EDIT,
     PERM_OPERATION_REQUEST,
     PERM_OPERATION_SEAL,
     OPERATION_TYPE_CODE,
@@ -99,6 +100,7 @@ from app.utils.rules_engine import (
 from app.utils.principal import Principal
 from app.utils.ticket_access import can_create, can_edit
 from app.utils.ticket_payload import (
+    STEP_GRANT_PREFIX,
     PayloadResult,
     catalogs_needed,
     missing_labels,
@@ -144,8 +146,10 @@ def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
     """
     if PERM_DECIDE_ANY not in held:
         return held
+    # One grant per field. Adding the shared permission would also open loose
+    # fields that happen to use it (the FBO flag is not a step).
     extra = {
-        field.edit_permission
+        f"{STEP_GRANT_PREFIX}{field.key}"
         for field in fields
         if getattr(field, "edit_permission", None)
         and str(getattr(field, "step_code", None) or "").strip()
@@ -154,16 +158,17 @@ def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
 
 
 def _may_record_step(step: Any, principal: Principal) -> bool:
-    """The step's role, anyone with decide-any, or crew away from Caracas on ground.
+    """The step's role, an editor with decide-any, or crew away from Caracas on ground.
 
     In Caracas, ground staff loads that step. At another base the pilot or copilot does.
-    A signature stays with its role: decide-any does not sign for someone else.
+    Decide-any without edit rights does not take another cargo's step: Gerencia General
+    opens the flight and does not fill Operaciones. A signature stays with its role.
     """
     if step.requires_signature:
         return step.role_id is None or step.role_id == principal.role_id
     if step.role_id is None or step.role_id == principal.role_id:
         return True
-    if PERM_DECIDE_ANY in principal.permissions:
+    if PERM_DECIDE_ANY in principal.permissions and PERM_EDIT in principal.permissions:
         return True
     if step.code != _GROUND_STEP or principal.role_code not in _CREW_AWAY:
         return False

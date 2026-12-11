@@ -1499,9 +1499,9 @@
           "type": "select",
           "required": false,
           "width": "half",
-          "help": "RAV 135, capítulo D, cuando el vuelo es IFR.",
+          "help": "RAV 135, capítulo D, cuando el vuelo es IFR. Lo fija operaciones.",
           "catalog": "airports",
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 37
         },
         {
@@ -1510,8 +1510,9 @@
           "type": "select",
           "required": false,
           "width": "half",
+          "help": "Operaciones confirma la tripulación de la ficha, o la cambia si alguien no va.",
           "catalog": "users:pilot",
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 38
         },
         {
@@ -1522,7 +1523,7 @@
           "width": "half",
           "help": "Sale de la tripulación fija de la matrícula. Rol Copiloto.",
           "catalog": "users:copilot",
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 39
         },
         {
@@ -1531,7 +1532,7 @@
           "type": "text",
           "required": false,
           "width": "half",
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 40
         },
         {
@@ -1572,7 +1573,7 @@
               "label": "No regular"
             }
           ],
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 41
         },
         {
@@ -1592,7 +1593,7 @@
               "label": "IFR"
             }
           ],
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 42
         },
         {
@@ -1620,7 +1621,7 @@
               "label": "RAV 91"
             }
           ],
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 43
         },
         {
@@ -1666,7 +1667,7 @@
             }
           ],
           "depends_on": "when:fbo_processed",
-          "step_code": "requirements",
+          "step_code": "planning",
           "sort_order": 46
         },
         {
@@ -1835,7 +1836,8 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
-          "step_code": "technical",
+          "help": "Lo marca la tripulación. Mantenimiento cierra la disponibilidad y el código.",
+          "step_code": "requirements",
           "sort_order": 58
         },
         {
@@ -1872,7 +1874,8 @@
           "type": "textarea",
           "required": false,
           "width": "full",
-          "step_code": "technical",
+          "help": "Lo escribe la tripulación, en palabras. El código lo cierra mantenimiento.",
+          "step_code": "requirements",
           "sort_order": 61
         },
         {
@@ -1881,7 +1884,7 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
-          "help": "La hace la tripulación. Mantenimiento registra la suya en el reporte técnico.",
+          "help": "La hace la tripulación. Mantenimiento registra la suya en su paso.",
           "step_code": "requirements",
           "sort_order": 70
         },
@@ -1968,8 +1971,8 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
-          "help": "Postvuelo marca que la rendición está lista. El cálculo de viáticos y la factura con montos los hace el otro sistema.",
-          "step_code": "technical",
+          "help": "Administración marca que la rendición está lista. El monto de cada gasto va en el gasto.",
+          "step_code": "administration",
           "sort_order": 78
         }
       ],
@@ -1995,14 +1998,6 @@
             {
               "when": "step",
               "step_code": "requirements"
-            },
-            {
-              "when": "step",
-              "step_code": "ground"
-            },
-            {
-              "when": "step",
-              "step_code": "technical"
             }
           ]
         },
@@ -2048,16 +2043,16 @@
           "sort_order": 1
         },
         {
-          "code": "requirements",
-          "name": "Requerimientos del piloto",
-          "role_code": "pilot",
+          "code": "ground",
+          "name": "Apoyo en tierra",
+          "role_code": "ground",
           "required": true,
           "sort_order": 2
         },
         {
-          "code": "ground",
-          "name": "Apoyo en tierra",
-          "role_code": "ground",
+          "code": "requirements",
+          "name": "Vuelo de la tripulación",
+          "role_code": "pilot",
           "required": true,
           "sort_order": 3
         },
@@ -2070,10 +2065,17 @@
         },
         {
           "code": "technical",
-          "name": "Reporte técnico",
-          "role_code": "pilot",
+          "name": "Mantenimiento",
+          "role_code": "maintenance",
           "required": true,
           "sort_order": 5
+        },
+        {
+          "code": "administration",
+          "name": "Rendición",
+          "role_code": "admin",
+          "required": true,
+          "sort_order": 6
         },
         {
           "code": "sign_captain",
@@ -2081,7 +2083,7 @@
           "role_code": "pilot",
           "required": true,
           "requires_signature": true,
-          "sort_order": 6
+          "sort_order": 7
         },
         {
           "code": "sign_maintenance",
@@ -2089,15 +2091,15 @@
           "role_code": "maintenance",
           "required": true,
           "requires_signature": true,
-          "sort_order": 7
+          "sort_order": 8
         },
         {
           "code": "sign_avsec",
           "name": "Firma de coordinación AVSEC",
           "role_code": "avsec",
-          "required": true,
+          "required": false,
           "requires_signature": true,
-          "sort_order": 8
+          "sort_order": 9
         },
         {
           "code": "sign_general",
@@ -2105,7 +2107,7 @@
           "role_code": "executive",
           "required": true,
           "requires_signature": true,
-          "sort_order": 9
+          "sort_order": 10
         }
       ]
     },

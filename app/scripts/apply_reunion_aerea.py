@@ -60,9 +60,9 @@ LEAVE = frozenset(
     }
 )
 SYSTEM_READONLY = frozenset({"control_number", "scope"})
-PILOT_FIELDS = frozenset(
+PILOT_FIELDS = frozenset({"flight_time", "actual_departure", "route_note"})
+OPERATIONS_FIELDS = frozenset(
     {
-        "flight_time",
         "alternate",
         "captain",
         "copilot",
@@ -70,8 +70,6 @@ PILOT_FIELDS = frozenset(
         "schedule",
         "flight_rules",
         "governing_rav",
-        "actual_departure",
-        "route_note",
         "fbo_services",
     }
 )
@@ -401,6 +399,9 @@ def upgrade_operation_fields(rows: dict[str, dict[str, Any]]) -> list[dict[str, 
     for key in PILOT_FIELDS:
         if key in fields:
             fields[key]["step_code"] = PILOT_STEP
+    for key in OPERATIONS_FIELDS:
+        if key in fields:
+            fields[key]["step_code"] = "planning"
     for key in GROUND_FIELDS:
         if key in fields:
             fields[key]["step_code"] = GROUND_STEP

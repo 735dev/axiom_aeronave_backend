@@ -127,10 +127,10 @@ OPERATION_FIELDS = [
         key="expenses_rendered",
         label="Gastos rendidos",
         type="checkbox",
-        step_code="technical",
+        step_code="administration",
         help=(
-            "Postvuelo marca que la rendición está lista. El cálculo de viáticos "
-            "y la factura con montos los hace el otro sistema."
+            "Administración marca que la rendición está lista. "
+            "El monto de cada gasto va en el gasto."
         ),
     ),
 ]

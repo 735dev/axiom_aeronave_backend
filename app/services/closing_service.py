@@ -126,7 +126,7 @@ class ClosingService(ProjectService[Ticket]):
         decisions = {d.step_code: d for d in root.decisions}
         locked = root.status.is_final
         result = []
-        for step in root.type.signing_steps:
+        for step in rules.applicable_signing_steps(root):
             decision = decisions.get(step.code)
             signed = bool(
                 decision and decision.decision == DecisionValue.DONE.value and decision.signed

@@ -67,6 +67,19 @@ def needs_support(ticket: Ticket) -> bool:
     return ticket.amount is not None and any(f.type == "file" for f in ticket.type.fields)
 
 
+AVSEC_SIGNATURE = "sign_avsec"
+FBO_FLAG = "fbo_processed"
+
+
+def applicable_signing_steps(root: Ticket) -> list[Any]:
+    """AVSEC signs only when the flight goes through an FBO. The station step stays optional."""
+    steps = list(root.type.signing_steps)
+    payload = getattr(root, "payload", None) or {}
+    if payload.get(FBO_FLAG) is True:
+        return steps
+    return [step for step in steps if step.code != AVSEC_SIGNATURE]
+
+
 def blockers(
     root: Ticket,
     children: list[Ticket],
@@ -80,8 +93,11 @@ def blockers(
     found: list[Blocker] = []
     done = {d.step_code for d in root.decisions}
     signed = signed_step_codes(root)
+    demanded = {step.code for step in applicable_signing_steps(root)}
     for step in root.type.steps:
         if step.requires_signature:
+            if step.code not in demanded:
+                continue
             if step.code not in signed:
                 found.append(
                     Blocker(
@@ -149,7 +165,7 @@ def signed_step_codes(root: Ticket) -> set[str]:
 def signature_problem(root: Ticket) -> str | None:
     """Why the signatures cannot seal the closing, or None. Types without signing steps
     close without one."""
-    steps = root.type.signing_steps
+    steps = applicable_signing_steps(root)
     if not steps:
         return None
     by_step = {d.step_code: d for d in root.decisions}

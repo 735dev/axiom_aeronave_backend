@@ -24,6 +24,8 @@ from app.config.tickets import (
 from app.utils.money import to_decimal
 from app.config.tickets import AMOUNT_MAX, INTEGER_MAX
 
+STEP_GRANT_PREFIX = "step-field:"
+
 REQUIRED_MESSAGE = "Este campo es obligatorio"
 READ_ONLY_MESSAGE = "Este campo lo asigna el sistema"
 UNKNOWN_MESSAGE = "Este campo no existe en el formulario"
@@ -43,6 +45,18 @@ class PayloadResult:
     forbidden: dict[str, str] = field(default_factory=dict)
     #: Keys whose value changed (written and different from what was stored).
     changed: set[str] = field(default_factory=set)
+
+
+def may_not_edit(definition: Any, held: frozenset[str]) -> bool:
+    """True when this field is locked for the caller.
+
+    A step grant (`step-field:<key>`) opens that field only. Sharing an edit
+    permission with a step does not open a field that sits outside every step.
+    """
+    permission = getattr(definition, "edit_permission", None)
+    if not permission or permission in held:
+        return False
+    return f"{STEP_GRANT_PREFIX}{definition.key}" not in held
 
 
 def option_values(options: Iterable[Mapping[str, str]] | None) -> set[str]:
@@ -191,7 +205,7 @@ def validate_payload(
         if cleared and hidden:
             if key not in base:
                 continue
-            if definition.edit_permission and definition.edit_permission not in held:
+            if may_not_edit(definition, held):
                 result.forbidden[key] = definition.label
             else:
                 base.pop(key)
@@ -203,7 +217,7 @@ def validate_payload(
             elif definition.required and not definition.read_only:
                 result.errors[key] = REQUIRED_MESSAGE
             elif key in base:
-                if definition.edit_permission and definition.edit_permission not in held:
+                if may_not_edit(definition, held):
                     result.forbidden[key] = definition.label
                 else:
                     base.pop(key)
@@ -222,7 +236,7 @@ def validate_payload(
         if definition.read_only:
             result.errors[key] = READ_ONLY_MESSAGE
             continue
-        if definition.edit_permission and definition.edit_permission not in held:
+        if may_not_edit(definition, held):
             result.forbidden[key] = definition.label
             continue
         base[key] = normalized

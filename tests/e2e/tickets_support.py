@@ -34,10 +34,23 @@ async def _general_manager(api: Api) -> Api:
     return Api(api.app, session.ip, response.json()["token"])
 
 
+async def _operations_desk(api: Api) -> Api:
+    """Operaciones marks the FBO. Gerencia General opens the ticket and cannot."""
+    session = Api(api.app)
+    response = await session.login("operaciones@transvalor.com")
+    assert response.status_code == 200, response.text
+    return Api(api.app, session.ip, response.json()["token"])
+
+
 async def make_operation(api: Api, title: str = "Vuelo de prueba", **payload) -> dict:
     """Creates an operation. A caller without `tickets.create.operation` is not the opener:
-    Gerencia General creates it so the rest of the test still has an expediente."""
+    Gerencia General creates it so the rest of the test still has an expediente.
+
+    `fbo_processed` belongs to the instruction, which Operaciones edits after the opening.
+    """
     slot = dict(payload)
+    mark_fbo = "fbo_processed" in slot
+    fbo_processed = slot.pop("fbo_processed", None)
     if "departure_time" not in slot:
         n = next(_slots)
         slot["departure_time"] = f"{6 + (n // 60) % 12:02d}:{n % 60:02d}"
@@ -46,7 +59,14 @@ async def make_operation(api: Api, title: str = "Vuelo de prueba", **payload) ->
     if r.status_code == 403:
         r = await (await _general_manager(api)).post(TICKETS, json=body)
     assert r.status_code == 201, r.text
-    return r.json()
+    ticket = r.json()
+    if not mark_fbo:
+        return ticket
+    updated = await patch(
+        await _operations_desk(api), ticket, payload={"fbo_processed": fbo_processed}
+    )
+    assert updated.status_code == 200, updated.text
+    return updated.json()
 
 
 async def make_expense(api: Api, parent: dict | str, **payload) -> dict:

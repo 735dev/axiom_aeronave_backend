@@ -13,7 +13,7 @@ from tests.e2e.tickets_support import (
     ticket_url,
 )
 
-OPERATION_STEPS = ("planning", "requirements", "ground", "technical")
+OPERATION_STEPS = ("planning", "requirements", "ground", "technical", "administration")
 #: The four signatures of the TVOA form, each owned by one demo account (its own role).
 SIGNERS = {
     "sign_captain": "piloto@transvalor.com",
@@ -94,7 +94,7 @@ async def _superuser(api: Api) -> Api:
 
 async def ready_operation(api: Api, **payload) -> dict:
     """Operation with every step but the signatures done and its technical report resolved."""
-    op = await make_operation(api, **payload)
+    op = await make_operation(api, fbo_processed=True, **payload)
     actor = await _superuser(api)
     for step in OPERATION_STEPS:
         r = await decide(actor, op, step)
