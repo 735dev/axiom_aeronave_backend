@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -367,6 +368,15 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             for name in catalogs_needed(ticket_type.fields, keys)
         }
 
+    async def _fbo_service_owners(
+        self, ticket_type: TicketType, incoming: Mapping[str, Any]
+    ) -> dict[str, str | None] | None:
+        if not {"fbo_services", "fbo_name"} & set(incoming):
+            return None
+        if not any(field.key == "fbo_services" for field in ticket_type.fields):
+            return None
+        return await self.catalog.active_extras("fbo_services")
+
     async def _aircraft_errors(
         self, ticket_type: TicketType, result: PayloadResult
     ) -> dict[str, str]:
@@ -415,6 +425,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if derived:
             incoming = {key: value for key, value in incoming.items() if key not in derived}
         catalogs = await self._catalogs_for(ticket_type, incoming.keys())
+        owners = await self._fbo_service_owners(ticket_type, incoming)
         result = validate_payload(
             ticket_type.fields,
             incoming,
@@ -422,6 +433,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             creating=creating,
             held=held,
             catalogs=catalogs,
+            service_owners=owners,
         )
         if not result.errors and not result.forbidden:
             link = await self._stamp_aircraft_link(ticket_type, result.payload)
@@ -1768,6 +1780,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             if key not in definitions or value is None:
                 continue
             catalogs = await self._catalogs_for(ticket_type, [key])
+            owners = await self._fbo_service_owners(ticket_type, {key: value})
             result = validate_payload(
                 ticket_type.fields,
                 {key: value},
@@ -1775,6 +1788,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 creating=False,
                 held=everything,
                 catalogs=catalogs,
+                service_owners=owners,
             )
             if result.errors or result.forbidden or key not in result.payload:
                 continue

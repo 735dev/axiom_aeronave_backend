@@ -66,7 +66,10 @@ def option_values(options: Iterable[Mapping[str, str]] | None) -> set[str]:
 def catalogs_needed(fields: Iterable[Any], keys: Iterable[str]) -> set[str]:
     """Catalog keys that must be loaded to validate the given payload keys."""
     wanted = set(keys)
-    return {f.catalog for f in fields if f.key in wanted and f.type == "select" and f.catalog}
+    needed = {f.catalog for f in fields if f.key in wanted and f.type == "select" and f.catalog}
+    if any(f.key == "fbo_services" and f.key in wanted for f in fields):
+        needed.add("fbo_services")
+    return needed
 
 
 def _is_blank(value: Any) -> bool:
@@ -159,6 +162,8 @@ def _normalize(
         if not isinstance(value, list) or len(value) > CHECKBOX_GROUP_MAX:
             return None, "Debe ser una lista de opciones"
         allowed = option_values(definition.options)
+        if definition.key == "fbo_services":
+            allowed |= catalogs.get("fbo_services", set())
         picked: list[str] = []
         for item in value:
             if not isinstance(item, str) or item not in allowed:
@@ -171,6 +176,26 @@ def _normalize(
     return None, "Tipo de campo no soportado"
 
 
+def _foreign_fbo_service(
+    base: Mapping[str, Any],
+    definitions: Mapping[str, Any],
+    owners: Mapping[str, str | None],
+) -> str | None:
+    """A service stored on an FBO may be marked only for that FBO."""
+    picked = base.get("fbo_services")
+    definition = definitions.get("fbo_services")
+    if definition is None or not isinstance(picked, list) or not picked:
+        return None
+    static = option_values(definition.options)
+    fbo = str(base.get("fbo_name") or "").strip()
+    for code in picked:
+        if not isinstance(code, str) or code in static:
+            continue
+        if owners.get(code) != fbo:
+            return "Ese servicio no es de este FBO"
+    return None
+
+
 def validate_payload(
     fields: Iterable[Any],
     incoming: Mapping[str, Any],
@@ -179,6 +204,7 @@ def validate_payload(
     creating: bool,
     held: frozenset[str],
     catalogs: Mapping[str, set[str]],
+    service_owners: Mapping[str, str | None] | None = None,
 ) -> PayloadResult:
     """Validate the keys the caller sent and merge them over `existing`.
 
@@ -248,6 +274,10 @@ def validate_payload(
                 continue
             if definition.required and not definition.read_only and definition.key not in base:
                 result.errors.setdefault(definition.key, REQUIRED_MESSAGE)
+    if service_owners is not None and ({"fbo_services", "fbo_name"} & set(incoming)):
+        mismatch = _foreign_fbo_service(base, definitions, service_owners)
+        if mismatch and "fbo_services" not in result.errors:
+            result.errors["fbo_services"] = mismatch
     return result
 
 
