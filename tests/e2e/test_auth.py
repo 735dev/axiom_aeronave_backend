@@ -40,7 +40,6 @@ class TestLogin:
                 "tickets.sign",
                 "notifications.view",
                 "operations.crew",
-                "operations.ground",
             ]
         )
 

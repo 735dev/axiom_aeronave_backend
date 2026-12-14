@@ -36,7 +36,6 @@ FALLBACK_PERMISSIONS = (
     "notifications.view",
     "tickets.sign",
     "operations.crew",
-    "operations.ground",
 )
 
 

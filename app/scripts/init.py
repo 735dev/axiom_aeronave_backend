@@ -132,6 +132,11 @@ async def _seed_permissions(session: AsyncSession, data: SeedData, report: SeedR
         report.add("permissions")
 
 
+# Ground support belongs to that role. Crew roles seeded earlier still hold the grant.
+CREW_WITHOUT_GROUND = frozenset({"pilot", "copilot"})
+GROUND_PERMISSION = "operations.ground"
+
+
 def seeded_ticket_view(current: bool, item: dict[str, object]) -> bool | None:
     """The seed value when this role's ticket view must change. None leaves the row."""
     if "sees_full_ticket" not in item:
@@ -155,6 +160,18 @@ async def _seed_roles(
                 existing.sees_full_ticket = wanted_view
                 await session.flush()
                 report.add("role_ticket_view")
+            if item["code"] in CREW_WITHOUT_GROUND and any(
+                permission.code == GROUND_PERMISSION for permission in existing.permissions
+            ):
+                await roles.replace_permissions(
+                    existing,
+                    [
+                        permission
+                        for permission in existing.permissions
+                        if permission.code != GROUND_PERMISSION
+                    ],
+                )
+                report.add("crew_ground_revoked")
             continue
         wanted = item["permissions"]
         if wanted == SEED_ALL_PERMISSIONS:

@@ -143,11 +143,6 @@ SEAL_MESSAGE = (
     "El cierre de la operación lo registra Administración, "
     "cuando el trabajo y las firmas están listos."
 )
-_GROUND_STEP = "ground"
-_CARACAS = "caracas"
-_CREW_AWAY = frozenset({"pilot", "copilot"})
-
-
 def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
     """A higher permission may fill another role's step, including a field locked to that role.
 
@@ -167,22 +162,17 @@ def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
 
 
 def _may_record_step(step: Any, principal: Principal) -> bool:
-    """The step's role, an editor with decide-any, or crew away from Caracas on ground.
+    """The step's role, or an editor who may decide for another role.
 
-    In Caracas, ground staff loads that step. At another base the pilot or copilot does.
+    Ground support stays with that role at every base. A signature stays with its role.
     Decide-any without edit rights does not take another cargo's step: Gerencia General
-    opens the flight and does not fill Operaciones. A signature stays with its role.
+    opens the flight and does not fill Operaciones.
     """
     if step.requires_signature:
         return step.role_id is None or step.role_id == principal.role_id
     if step.role_id is None or step.role_id == principal.role_id:
         return True
-    if PERM_DECIDE_ANY in principal.permissions and PERM_EDIT in principal.permissions:
-        return True
-    if step.code != _GROUND_STEP or principal.role_code not in _CREW_AWAY:
-        return False
-    location = (principal.location or "").strip().casefold()
-    return bool(location) and location != _CARACAS
+    return PERM_DECIDE_ANY in principal.permissions and PERM_EDIT in principal.permissions
 
 
 def _money_of(ticket: Ticket) -> Money | None:

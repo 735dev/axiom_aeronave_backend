@@ -385,12 +385,12 @@ class TestDecisions:
         assert recorded.status_code == 201, recorded.text
         assert recorded.json()["status_code"] == "planned"
 
-    async def test_a_pilot_away_from_caracas_registers_ground(self, pilot, admin):
+    async def test_a_pilot_does_not_register_ground(self, pilot, admin):
         op = await make_operation(admin)
         r = await pilot.post(
             ticket_url(op, "decisions/"), json={"step_code": "ground", "decision": "done"}
         )
-        assert r.status_code == 201
+        assert r.status_code == 403
 
     async def test_a_work_step_moves_the_operation_in_progress(self, admin, pilot):
         op = await make_operation(admin)

@@ -110,7 +110,7 @@ DOMESTIC_AIRPORTS = ("SVMI", "CCS", "PZO", "SVBC", "SVSA")
 INTERNATIONAL_AIRPORTS = ("MDPC",)
 GRANTS = {
     "operations": ("operations.instruction",),
-    "pilot": ("operations.crew", "operations.ground"),
+    "pilot": ("operations.crew",),
     "ground": ("operations.ground",),
     "avsec": ("operations.avsec",),
 }
