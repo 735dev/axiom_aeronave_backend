@@ -1165,8 +1165,9 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             await self._open_technical_report(created)
         if ticket_type.code == OPERATION_TYPE_CODE:
             await self._register_fixed_expenses(created)
+        # Opening the flight does not complete Planificación. That step is
+        # registered on its own, the same as ground support or the crew.
         if not system:
-            await self._record_creator_planning(created, ticket_type)
             await self._link_flight(created, ticket_type.code)
         return created
 
@@ -1181,34 +1182,6 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if client is None or not client.is_active:
             raise TicketError("validation", "El cliente no existe o está inactivo.", "client_id")
         return client.id
-
-    async def _record_creator_planning(self, ticket: Ticket, ticket_type: TicketType) -> None:
-        """Writing the operation is the planning step, when that step belongs to the creator.
-
-        An administrator creating a test ticket does not match the step's role, so the
-        step stays open for Operaciones.
-        """
-        step = ticket_type.step_by_code("planning")
-        if step is None or step.requires_signature:
-            return
-        principal = self.principal
-        if step.role_id is None or step.role_id != principal.role_id:
-            return
-        await self.repository._reload(ticket)
-        if any(item.step_code == step.code for item in ticket.decisions):
-            return
-        previous, current = await self.repository.upsert_decision(
-            ticket,
-            step.code,
-            step.name,
-            DecisionValue.DONE.value,
-            None,
-            principal.user_id,
-            principal.full_name,
-            None,
-        )
-        await self.repository.record_decision(ticket, step.name, previous, current)
-        await self._sync_progress_status(ticket, ticket_type)
 
     async def _open_technical_report(self, operation: Ticket) -> None:
         """Every operation carries its technical report from birth, finding or not: it is
