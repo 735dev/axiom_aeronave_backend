@@ -1,8 +1,8 @@
 """Origin, stops, destination and return must happen in that order.
 
-A later point cannot fall on or before the previous one. A stop without a date
-is not a point in the sequence. A destination or a return that was not filled
-is skipped: the form asks for it, and older operations stay valid.
+A later point cannot fall on or before the previous one. Dates and hours are
+optional at planning: a stop, destination or return without a stamp is skipped
+until times are confirmed later. A clock without a day reuses the ticket date.
 """
 
 from __future__ import annotations
@@ -60,39 +60,52 @@ def _minutes(value: object) -> int | None:
     return int(value[:2]) * 60 + int(value[3:])
 
 
+def _point(
+    field: str,
+    day: date | None,
+    minutes: int | None,
+    fallback: date | None,
+) -> tuple[str, date, int | None] | None:
+    """A dated stamp on the route. A clock alone reuses the ticket day."""
+    stamped = day or (fallback if minutes is not None else None)
+    if stamped is None:
+        return None
+    return (field, stamped, minutes)
+
+
 def route_order_problem(payload: dict[str, Any]) -> tuple[str, str] | None:
     """`(field, message)` when the route is out of order, else None."""
     origin_day = _day(payload.get("date"))
-    if origin_day is None:
-        return None
-    points: list[tuple[str, date, int | None]] = [
-        ("date", origin_day, _minutes(payload.get("departure_time")))
-    ]
+    points: list[tuple[str, date, int | None]] = []
+    origin = _point("date", origin_day, _minutes(payload.get("departure_time")), None)
+    if origin is not None:
+        points.append(origin)
     for index, stop in enumerate(parse_stops(payload.get("stops")), start=1):
         if not stop["airport"]:
             continue
         day, minutes = _day(stop["date"]), _minutes(stop["time"])
-        if day is None or minutes is None:
-            return ("stops", STOP_INCOMPLETE.format(n=index))
-        points.append(("stops", day, minutes))
+        if day is None and minutes is None:
+            continue
+        stamped = _point("stops", day, minutes, origin_day)
+        if stamped is None:
+            continue
+        points.append(stamped)
     destination_day = _day(payload.get("destination_date"))
     destination_minutes = _minutes(payload.get("destination_time"))
-    if destination_day is not None or destination_minutes is not None:
-        if destination_day is None or destination_minutes is None:
-            return ("destination_date", DESTINATION_INCOMPLETE)
-        points.append(("destination_date", destination_day, destination_minutes))
+    destination = _point("destination_date", destination_day, destination_minutes, origin_day)
+    if destination is not None:
+        points.append(destination)
     return_day = _day(payload.get("return_date"))
     return_minutes = _minutes(payload.get("return_time"))
-    if return_day is not None or return_minutes is not None:
-        if return_day is None or return_minutes is None:
-            return ("return_date", RETURN_INCOMPLETE)
-        points.append(("return_date", return_day, return_minutes))
+    returning = _point("return_date", return_day, return_minutes, origin_day)
+    if returning is not None:
+        points.append(returning)
     arrival_day = _day(payload.get("return_arrival_date"))
     arrival_minutes = _minutes(payload.get("return_arrival_time"))
-    if arrival_day is not None or arrival_minutes is not None:
-        if arrival_day is None or arrival_minutes is None:
-            return ("return_arrival_date", ARRIVAL_INCOMPLETE)
-        points.append(("return_arrival_date", arrival_day, arrival_minutes))
+    arrival_fallback = return_day or origin_day
+    arrival = _point("return_arrival_date", arrival_day, arrival_minutes, arrival_fallback)
+    if arrival is not None:
+        points.append(arrival)
     destination_code = _text(payload.get("destination"))
     departs = _text(payload.get("return_origin")) or destination_code
     return_code = _text(payload.get("return_destination"))
@@ -103,11 +116,13 @@ def route_order_problem(payload: dict[str, Any]) -> tuple[str, str] | None:
     stay_until = _day(payload.get("overnight_until")) or stay_from
     if stay_from is not None and stay_until is not None and stay_until < stay_from:
         return ("overnight_until", OVERNIGHT_ORDER)
-    if stay_from is not None and destination_day is not None and stay_from < destination_day:
+    resolved_destination = destination_day or (origin_day if destination_minutes is not None else None)
+    if stay_from is not None and resolved_destination is not None and stay_from < resolved_destination:
         field = "overnight_from" if _day(payload.get("overnight_from")) else "overnight_date"
         message = OVERNIGHT_OPEN if field == "overnight_from" else OVERNIGHT_BEFORE
         return (field, message)
-    if stay_until is not None and return_day is not None and return_day < stay_until:
+    resolved_return = return_day or (origin_day if return_minutes is not None else None)
+    if stay_until is not None and resolved_return is not None and resolved_return < stay_until:
         return ("return_date", BEFORE)
     previous: tuple[date, int | None] | None = None
     for field, day, minutes in points:
@@ -120,9 +135,12 @@ def route_order_problem(payload: dict[str, Any]) -> tuple[str, str] | None:
                 and minutes < earlier_minutes
             ):
                 return (field, BEFORE)
-            if day == earlier_day and minutes is not None and minutes == earlier_minutes:
-                return (field, CLASH)
-            if day == earlier_day and (minutes is None or earlier_minutes is None):
+            if (
+                day == earlier_day
+                and minutes is not None
+                and earlier_minutes is not None
+                and minutes == earlier_minutes
+            ):
                 return (field, CLASH)
         previous = (day, minutes)
     return None

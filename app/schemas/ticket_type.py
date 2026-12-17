@@ -142,6 +142,7 @@ class StepRead(BaseModel):
     code: str
     name: str
     role_id: UUID | None = None
+    role_code: str | None = None
     role_name: str | None = None
     responsible_area: str | None = None
     required: bool

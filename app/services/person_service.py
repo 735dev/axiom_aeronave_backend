@@ -23,6 +23,7 @@ from app.utils.person_identity import (
     disability_issue,
     disability_note_for,
     document_of,
+    keep_document_files,
     person_document_key,
 )
 
@@ -182,6 +183,7 @@ class PersonService(ProjectService[Person]):
             ),
         }
         values = self._values(merged)
+        values["documents"] = keep_document_files(values["documents"], current.documents)
         if "is_active" in body and body["is_active"] is not None:
             values["is_active"] = body["is_active"]
         await self._unique(current.client_id, values["document_key"], current)
@@ -199,8 +201,15 @@ class PersonService(ProjectService[Person]):
             raise AdminError("validation", "El tipo de documento no es válido.", field="kind")
         stored = store_person_file(current.id, filename, content)
         original = Path(filename or stored).name[:80]
+        official = {
+            "cedula": current.document,
+            "passport": current.passport_number,
+            "birth_record": current.birth_record,
+            "notarized_permit": current.notarized_permit,
+        }.get(kind)
+        number = (str(official).strip() if official else "") or original
         docs = [item for item in list(current.documents or []) if item.get("kind") != kind or kind == "other"]
-        docs.append({"kind": kind, "number": original, "file_name": stored})
+        docs.append({"kind": kind, "number": number[:80], "file_name": stored})
         body = {
             "full_name": current.full_name,
             "nationality": current.nationality,

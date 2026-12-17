@@ -1323,9 +1323,10 @@
           "key": "date",
           "label": "Fecha de origen",
           "type": "date",
-          "required": true,
+          "required": false,
           "width": "half",
           "role": "accounting_date",
+          "help": "Opcional al planificar. Si falta, se usa más adelante al reconfirmar. Origen y destino bastan.",
           "edit_permission": "operations.request",
           "sort_order": 15
         },
@@ -1333,8 +1334,9 @@
           "key": "departure_time",
           "label": "Hora de salida",
           "type": "time",
-          "required": true,
+          "required": false,
           "width": "half",
+          "help": "Opcional al planificar. Se reconfirma más adelante.",
           "edit_permission": "operations.request",
           "sort_order": 16
         },

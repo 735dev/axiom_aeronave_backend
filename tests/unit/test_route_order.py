@@ -103,12 +103,27 @@ def test_ordered_stops_and_a_later_return_pass():
     )
 
 
-def test_a_stop_without_a_time_is_not_a_point():
-    problem = route_order_problem(
-        {"date": "2026-12-20", "departure_time": "08:00", "stops": "SVBC 2026-12-20"}
+def test_a_stop_without_a_time_stays_on_the_day():
+    assert (
+        route_order_problem(
+            {"date": "2026-12-20", "departure_time": "08:00", "stops": "SVBC 2026-12-20"}
+        )
+        is None
     )
-    assert problem is not None
-    assert problem[0] == "stops"
+
+
+def test_an_airport_only_stop_is_allowed_until_times_are_set():
+    assert (
+        route_order_problem(
+            {
+                "date": "2026-12-20",
+                "departure_time": "08:00",
+                "stops": "SVBC",
+                "destination": "PZO",
+            }
+        )
+        is None
+    )
 
 
 def test_an_operation_without_an_arrival_still_opens():

@@ -3,6 +3,7 @@ from datetime import date
 from app.utils.person_identity import (
     clean_flight_status,
     compose_documents,
+    keep_document_files,
     completed_years,
     disability_issue,
     disability_note_for,
@@ -189,6 +190,21 @@ def test_a_person_keeps_more_than_one_document_and_disability_only_when_marked()
     assert disability_note_for(True, " visual ") == "visual"
     assert disability_issue(True, "  ")
     assert disability_issue(False, "") is None
+
+
+def test_saving_the_number_keeps_the_archived_scan():
+    kept = keep_document_files(
+        [
+            {"kind": "cedula", "number": "V27234371"},
+            {"kind": "passport", "number": "2654654121"},
+        ],
+        [
+            {"kind": "cedula", "number": "V27234371", "file_name": "abc.pdf"},
+            {"kind": "passport", "number": "scan.jpg", "file_name": "def.jpg"},
+        ],
+    )
+    assert kept[0]["file_name"] == "abc.pdf"
+    assert kept[1]["file_name"] == "def.jpg"
 
 
 def test_only_pilot_and_copilot_mark_the_manifest_and_fitness_is_fit_or_unfit():

@@ -205,6 +205,34 @@ def compose_documents(
     return None, found
 
 
+def keep_document_files(documents: list[dict], previous: list | None) -> list[dict]:
+    """A later save of the cédula number must not drop the archived scan."""
+    stored: dict[str, str] = {}
+    other: dict[str, str] = {}
+    for item in previous or []:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "")
+        name = str(item.get("file_name") or "").strip()
+        if not kind or not name:
+            continue
+        if kind == "other":
+            other.setdefault(str(item.get("number") or "").casefold(), name[:200])
+        else:
+            stored.setdefault(kind, name[:200])
+    for item in documents:
+        if item.get("file_name"):
+            continue
+        kind = item.get("kind")
+        if kind == "other":
+            found = other.get(str(item.get("number") or "").casefold())
+        else:
+            found = stored.get(kind)
+        if found:
+            item["file_name"] = found
+    return documents
+
+
 def manifest_fingerprint(rows: list[dict]) -> tuple:
     """Identity of a manifest, ignoring who already flew. Order does not matter."""
     keys = (

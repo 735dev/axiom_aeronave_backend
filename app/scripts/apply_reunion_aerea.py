@@ -393,8 +393,19 @@ PATCHES: dict[str, dict[str, Any]] = {
             "el avión puede hacer otro vuelo, salvo que el cliente exija exclusividad. Escala se puede sumar."
         ),
     },
-    "date": {"label": "Fecha de origen"},
-    "departure_time": {"label": "Hora de salida", "required": True},
+    "date": {
+        "label": "Fecha de origen",
+        "required": False,
+        "help": (
+            "Opcional al planificar. Si falta, se usa más adelante al reconfirmar. "
+            "Origen y destino bastan."
+        ),
+    },
+    "departure_time": {
+        "label": "Hora de salida",
+        "required": False,
+        "help": "Opcional al planificar. Se reconfirma más adelante.",
+    },
     "return_time": {"label": "Hora de retorno"},
     "passengers": {
         "label": "Personas",
