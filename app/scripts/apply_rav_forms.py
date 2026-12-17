@@ -49,13 +49,13 @@ EXTRA_KEYS = {
 HELP = {
     "operation": {
         "passengers": (
-            "Asientos de pasajeros, sin la tripulación. La RAV 135 llega hasta 19 (sección 119.10)."
+            "Asientos de personas, sin la tripulación. La RAV 135 llega hasta 19 (sección 119.10)."
         ),
         "fuel_quantity": "Cantidad a bordo. El combustible mínimo del vuelo lo fija la RAV 91.",
     }
 }
 RAV_RULES = (
-    "Más de 19 pasajeros sale de la RAV 135",
+    "Más de 19 personas sale de la RAV 135",
     "Mercancías peligrosas exigen aprobación",
 )
 

@@ -22,6 +22,8 @@ class CalendarEventBody(BaseModel):
     remind_minutes: int | None = Field(default=None, ge=0, le=14 * 24 * 60)
     notes: str | None = Field(default=None, max_length=1000)
     ticket_id: UUID | None = None
+    aircraft_code: str | None = Field(default=None, max_length=20)
+    blocks_aircraft: bool = False
     assignee_ids: list[UUID] = Field(default_factory=list, max_length=30)
 
 
@@ -32,6 +34,8 @@ class CalendarEventUpdate(BaseModel):
     remind_minutes: int | None = Field(default=None, ge=0, le=14 * 24 * 60)
     clear_reminder: bool = False
     notes: str | None = Field(default=None, max_length=1000)
+    aircraft_code: str | None = Field(default=None, max_length=20)
+    blocks_aircraft: bool | None = None
     assignee_ids: list[UUID] | None = Field(default=None, max_length=30)
 
 
@@ -62,6 +66,8 @@ class CalendarEventRead(BaseModel):
     remind_minutes: int | None = None
     notes: str | None = None
     ticket_id: UUID | None = None
+    aircraft_code: str | None = None
+    blocks_aircraft: bool = False
     created_by_name: str
     reminded_at: datetime | None = None
     assignees: list[CalendarAssignee] = Field(default_factory=list)

@@ -7,13 +7,17 @@ import pytest
 from tests.e2e.attachments_support import about, attach, child_of, notices, readable_png
 from tests.e2e.closing_support import ready_operation, set_signature, sign
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import OPERATION, patch, ticket_url
+from tests.e2e.tickets_support import OPERATION, next_departure, patch, ticket_url
 from tests.e2e.tickets_support import make_operation as _plain_operation
 
 
 async def make_operation(api, **extra):
     """An operation with top-level assignment fields (assigned_role_id, assigned_user_id)."""
-    body = {"type_code": "operation", "title": "Vuelo de prueba", "payload": dict(OPERATION)}
+    body = {
+        "type_code": "operation",
+        "title": "Vuelo de prueba",
+        "payload": {**OPERATION, "departure_time": next_departure()},
+    }
     body.update(extra)
     if not extra:
         return await _plain_operation(api)
@@ -30,7 +34,6 @@ async def crew(logged):
     """One logged API per demo role, plus user ids."""
     emails = {
         "su": "super@transvalor.com",
-        "ops": "operaciones@transvalor.com",
         "pilot": "piloto@transvalor.com",
         "maint": "mantenimiento@transvalor.com",
         "ground": "tierra@transvalor.com",
@@ -48,7 +51,7 @@ async def crew(logged):
 
 async def receivers(crew, ticket, kind=None) -> list[str]:
     who = []
-    for key in ("su", "ops", "pilot", "maint", "ground", "admin", "avsec"):
+    for key in ("su", "pilot", "maint", "ground", "admin", "avsec"):
         if await about(crew[key], ticket, kind):
             who.append(key)
     return sorted(who)
@@ -62,7 +65,7 @@ async def role_ids(admin) -> dict[str, str]:
 class TestCreationNotices:
     async def test_new_operation_notifies_operations_and_the_pilot(self, crew):
         op = await make_operation(crew["su"])
-        assert await receivers(crew, op) == ["admin", "avsec", "ground", "ops", "pilot"]
+        assert await receivers(crew, op) == ["admin", "avsec", "ground", "pilot"]
         notice = (await about(crew["pilot"], op))[0]
         assert notice["kind"] == "operation_created"
         assert op["code"] in notice["body"]
@@ -105,23 +108,23 @@ class TestInacNotices:
     async def test_inac_notifies_operations_once(self, crew):
         op = await make_operation(crew["su"])
         inac = await child_of(crew["su"], op, "inac_permit")
-        assert await receivers(crew, inac) == ["ops"]
-        assert len(await about(crew["ops"], inac)) == 1
-        assert (await about(crew["ops"], inac))[0]["kind"] == "navaid_pending"
+        assert await receivers(crew, inac) == ["pilot"]
+        assert len(await about(crew["pilot"], inac)) == 1
+        assert (await about(crew["pilot"], inac))[0]["kind"] == "navaid_pending"
 
     async def test_other_role_gets_assignment_and_operations_the_pending(self, crew):
         roles = await role_ids(crew["su"])
         op = await make_operation(crew["su"])
         inac = await child_of(crew["su"], op, "inac_permit", assigned_role_id=roles["admin"])
         assert [n["kind"] for n in await about(crew["admin"], inac)] == ["ticket_assigned"]
-        assert [n["kind"] for n in await about(crew["ops"], inac)] == ["navaid_pending"]
-        assert await about(crew["pilot"], inac) == []
+        assert [n["kind"] for n in await about(crew["pilot"], inac)] == ["navaid_pending"]
+        assert await about(crew["ground"], inac) == []
 
     async def test_going_back_to_missing_navaid_raises_a_new_notice(self, crew):
         op = await make_operation(crew["su"])
         inac = await child_of(crew["su"], op, "inac_permit")
         assert (await patch(crew["su"], inac, status_code="pending_payment")).status_code == 200
-        pending = await about(crew["ops"], inac, "navaid_pending")
+        pending = await about(crew["pilot"], inac, "navaid_pending")
         assert len(pending) == 2
         assert any("Falta radioayuda" in n["body"] for n in pending)
 
@@ -129,7 +132,7 @@ class TestInacNotices:
         op = await make_operation(crew["su"])
         inac = await child_of(crew["su"], op, "inac_permit")
         await patch(crew["su"], inac, status_code="approved")
-        assert len(await about(crew["ops"], inac, "navaid_pending")) == 1
+        assert len(await about(crew["pilot"], inac, "navaid_pending")) == 1
 
     async def test_blocked_close_notifies_operations(self, crew):
         await set_signature(crew["su"])
@@ -138,10 +141,10 @@ class TestInacNotices:
         assert (await sign(crew["su"], op)).status_code == 201
         r = await patch(crew["su"], op, status_code="closed")
         assert r.status_code in (409, 422)
-        blocked = await about(crew["ops"], op, "close_blocked")
+        blocked = await about(crew["pilot"], op, "close_blocked")
         assert len(blocked) == 1
         assert inac["code"] in blocked[0]["body"]
-        assert await receivers(crew, op, "close_blocked") == ["ops"]
+        assert await receivers(crew, op, "close_blocked") == ["pilot"]
 
     async def test_retrying_a_blocked_close_does_not_flood(self, crew):
         await set_signature(crew["su"])
@@ -150,13 +153,13 @@ class TestInacNotices:
         await sign(crew["su"], op)
         for _ in range(3):
             await patch(crew["su"], op, status_code="closed")
-        assert len(await about(crew["ops"], op, "close_blocked")) == 1
+        assert len(await about(crew["pilot"], op, "close_blocked")) == 1
 
     async def test_a_close_blocked_for_other_reasons_has_no_inac_notice(self, crew):
         op = await make_operation(crew["su"])
         r = await patch(crew["su"], op, status_code="closed")
         assert r.status_code in (409, 422)
-        assert await about(crew["ops"], op, "close_blocked") == []
+        assert await about(crew["pilot"], op, "close_blocked") == []
 
 
 class TestOtherEvents:
@@ -201,7 +204,7 @@ class TestOtherEvents:
         op = await ready_operation(crew["su"])
         await sign(crew["su"], op)
         assert (await patch(crew["su"], op, status_code="closed")).status_code == 200
-        assert await receivers(crew, op, "operation_closed") == ["admin", "ground", "ops", "pilot"]
+        assert await receivers(crew, op, "operation_closed") == ["admin", "ground", "pilot"]
 
     async def test_closing_reaches_the_named_responsible_too(self, crew):
         await set_signature(crew["su"])
@@ -230,12 +233,12 @@ class TestAudienceFilter:
 
     async def test_foreign_notice_is_404_not_403_and_stays_unread(self, crew):
         op = await make_operation(crew["su"])
-        nid = (await about(crew["ops"], op))[0]["id"]
-        before = (await notices(crew["ops"]))["unread"]
+        nid = (await about(crew["pilot"], op))[0]["id"]
+        before = (await notices(crew["pilot"]))["unread"]
         r = await crew["maint"].patch(f"{API}/notifications/{nid}/", json={})
         assert r.status_code == 404
-        assert (await notices(crew["ops"]))["unread"] == before
-        assert (await about(crew["ops"], op))[0]["read"] is False
+        assert (await notices(crew["pilot"]))["unread"] == before
+        assert (await about(crew["pilot"], op))[0]["read"] is False
 
     async def test_unknown_notice_is_404(self, crew):
         assert (
@@ -253,7 +256,7 @@ class TestAudienceFilter:
     async def test_newest_first(self, crew):
         await make_operation(crew["su"])
         await make_operation(crew["su"])
-        dates = [n["created_at"] for n in (await notices(crew["ops"]))["data"]]
+        dates = [n["created_at"] for n in (await notices(crew["pilot"]))["data"]]
         assert dates == sorted(dates, reverse=True)
 
     async def test_a_user_without_the_permission_gets_403(self, new_account):
@@ -261,9 +264,9 @@ class TestAudienceFilter:
         assert (await api.get(f"{API}/notifications/")).status_code == 403
 
     async def test_filters_are_whitelisted_and_typed(self, crew):
-        assert (await crew["ops"].get(f"{API}/notifications/?ticket_id=nope")).status_code == 422
-        assert (await crew["ops"].get(f"{API}/notifications/?limit=0")).status_code == 422
-        assert (await crew["ops"].get(f"{API}/notifications/?limit=9999")).status_code == 422
+        assert (await crew["pilot"].get(f"{API}/notifications/?ticket_id=nope")).status_code == 422
+        assert (await crew["pilot"].get(f"{API}/notifications/?limit=0")).status_code == 422
+        assert (await crew["pilot"].get(f"{API}/notifications/?limit=9999")).status_code == 422
 
     async def test_unknown_filter_does_not_widen_the_audience(self, crew):
         op = await make_operation(crew["su"])
@@ -274,12 +277,12 @@ class TestAudienceFilter:
     async def test_filter_by_ticket_and_kind(self, crew):
         op = await make_operation(crew["su"])
         await make_operation(crew["su"])
-        r = await notices(crew["ops"], ticket_id=op["id"], kind="operation_created")
+        r = await notices(crew["pilot"], ticket_id=op["id"], kind="operation_created")
         assert [n["ticket_id"] for n in r["data"]] == [op["id"]]
 
     async def test_audience_is_shown_as_role_names(self, crew):
         op = await make_operation(crew["su"])
-        n = (await about(crew["ops"], op))[0]
+        n = (await about(crew["pilot"], op))[0]
         assert n["audience"] and all(isinstance(a, str) for a in n["audience"])
         assert "user_id" not in n and "users" not in n
 
@@ -313,43 +316,43 @@ class TestReadState:
 
     async def test_marking_twice_counts_once(self, crew):
         op = await make_operation(crew["su"])
-        nid = (await about(crew["ops"], op))[0]["id"]
-        before = (await notices(crew["ops"]))["unread"]
+        nid = (await about(crew["pilot"], op))[0]["id"]
+        before = (await notices(crew["pilot"]))["unread"]
         for _ in range(2):
             assert (
-                await crew["ops"].patch(f"{API}/notifications/{nid}/", json={})
+                await crew["pilot"].patch(f"{API}/notifications/{nid}/", json={})
             ).status_code == 200
-        assert (await notices(crew["ops"]))["unread"] == before - 1
+        assert (await notices(crew["pilot"]))["unread"] == before - 1
 
     async def test_marking_unread_again(self, crew):
         op = await make_operation(crew["su"])
-        nid = (await about(crew["ops"], op))[0]["id"]
-        await crew["ops"].patch(f"{API}/notifications/{nid}/", json={})
-        r = await crew["ops"].patch(f"{API}/notifications/{nid}/", json={"read": False})
+        nid = (await about(crew["pilot"], op))[0]["id"]
+        await crew["pilot"].patch(f"{API}/notifications/{nid}/", json={})
+        r = await crew["pilot"].patch(f"{API}/notifications/{nid}/", json={"read": False})
         assert r.status_code == 200 and r.json()["read"] is False
 
     async def test_a_new_notice_raises_only_its_audience_count(self, crew):
-        ops, maint = (await notices(crew["ops"]))["unread"], (await notices(crew["maint"]))[
+        ops, maint = (await notices(crew["pilot"]))["unread"], (await notices(crew["maint"]))[
             "unread"
         ]
         await make_operation(crew["su"])
-        assert (await notices(crew["ops"]))["unread"] == ops + 1
+        assert (await notices(crew["pilot"]))["unread"] == ops + 1
         assert (await notices(crew["maint"]))["unread"] == maint
 
     async def test_unread_is_the_total_not_the_page(self, crew):
         await make_operation(crew["su"])
         await make_operation(crew["su"])
-        full = await notices(crew["ops"])
-        paged = await notices(crew["ops"], limit=1)
+        full = await notices(crew["pilot"])
+        paged = await notices(crew["pilot"], limit=1)
         assert len(paged["data"]) == 1
-        assert paged["unread"] == (await notices(crew["ops"], unread="true", limit=1))["total"]
+        assert paged["unread"] == (await notices(crew["pilot"], unread="true", limit=1))["total"]
         assert paged["total"] == full["total"]
 
     async def test_unread_filter(self, crew):
         op = await make_operation(crew["su"])
-        nid = (await about(crew["ops"], op))[0]["id"]
-        await crew["ops"].patch(f"{API}/notifications/{nid}/", json={})
-        r = await notices(crew["ops"], unread="true")
+        nid = (await about(crew["pilot"], op))[0]["id"]
+        await crew["pilot"].patch(f"{API}/notifications/{nid}/", json={})
+        r = await notices(crew["pilot"], unread="true")
         assert all(n["read"] is False for n in r["data"])
         assert nid not in {n["id"] for n in r["data"]}
 
@@ -359,31 +362,31 @@ class TestReadState:
         roles = await role_ids(crew["su"])
         await make_operation(crew["su"], assigned_role_id=roles["pilot"])
         pilot = (await notices(crew["pilot"]))["unread"]
-        r = await crew["ops"].post(f"{API}/notifications/read-all/")
+        r = await crew["ground"].post(f"{API}/notifications/read-all/")
         assert r.status_code == 200
         assert r.json()["unread"] == 0 and r.json()["marked"] >= 2
-        assert (await notices(crew["ops"]))["unread"] == 0
+        assert (await notices(crew["ground"]))["unread"] == 0
         assert (await notices(crew["pilot"]))["unread"] == pilot
 
     async def test_read_all_twice_marks_nothing_new(self, crew):
         await make_operation(crew["su"])
-        await crew["ops"].post(f"{API}/notifications/read-all/")
-        r = await crew["ops"].post(f"{API}/notifications/read-all/")
+        await crew["pilot"].post(f"{API}/notifications/read-all/")
+        r = await crew["pilot"].post(f"{API}/notifications/read-all/")
         assert r.json() == {"marked": 0, "unread": 0}
 
     async def test_read_state_survives_new_notices(self, crew):
         op = await make_operation(crew["su"])
-        nid = (await about(crew["ops"], op))[0]["id"]
-        await crew["ops"].patch(f"{API}/notifications/{nid}/", json={})
+        nid = (await about(crew["pilot"], op))[0]["id"]
+        await crew["pilot"].patch(f"{API}/notifications/{nid}/", json={})
         await make_operation(crew["su"])
-        assert (await about(crew["ops"], op))[0]["read"] is True
+        assert (await about(crew["pilot"], op))[0]["read"] is True
 
     async def test_cannot_set_other_fields_through_patch(self, crew):
         op = await make_operation(crew["su"])
-        nid = (await about(crew["ops"], op))[0]["id"]
-        r = await crew["ops"].patch(
+        nid = (await about(crew["pilot"], op))[0]["id"]
+        r = await crew["pilot"].patch(
             f"{API}/notifications/{nid}/", json={"read": True, "title": "x", "audience": ["a"]}
         )
         assert r.status_code in (200, 422)
-        n = (await about(crew["ops"], op))[0]
+        n = (await about(crew["pilot"], op))[0]
         assert n["title"] != "x"

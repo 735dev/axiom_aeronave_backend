@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -34,6 +35,30 @@ class ClientRepository(AuditedRepository[Client]):
     async def by_document_key(self, document_key: str) -> Client | None:
         query = select(Client).where(Client.document_key == document_key)
         return (await self.session.execute(query)).scalars().first()
+
+    async def by_code(self, code: str) -> Client | None:
+        query = select(Client).where(Client.code == code)
+        return (await self.session.execute(query)).scalars().first()
+
+    async def cover_series(self, code: str) -> None:
+        """A handwritten CL- number must not be issued again by the counter."""
+        match = re.fullmatch(r"CL-(\d+)", code)
+        if match is None:
+            return
+        number = int(match.group(1))
+        covered = (
+            update(TicketCounter)
+            .where(TicketCounter.series == CLIENT_SERIES)
+            .values(last_value=func.greatest(TicketCounter.last_value, number))
+        )
+        if (await self.session.execute(covered)).rowcount:
+            return
+        insert = pg_insert(TicketCounter).values(series=CLIENT_SERIES, last_value=number)
+        insert = insert.on_conflict_do_update(
+            index_elements=[TicketCounter.series],
+            set_={"last_value": func.greatest(TicketCounter.last_value, number)},
+        )
+        await self.session.execute(insert)
 
     async def next_code(self) -> str:
         """Next `CL-0001`. The counter only moves forward, including after a client is deactivated."""
@@ -76,6 +101,13 @@ class PersonRepository(AuditedRepository[Person]):
         "document": "Cédula",
         "passport_number": "Pasaporte",
         "passport_expires_on": "Vencimiento del pasaporte",
+        "birth_record": "Partida de nacimiento",
+        "documents": "Documentos",
+        "travels_with_parents": "Viaja con sus padres",
+        "notarized_permit": "Permiso notariado",
+        "has_disability": "Discapacidad",
+        "disability_note": "Tipo de discapacidad",
+        "flight_status": "Apta para volar",
         "is_active": "Activo",
     }
     default_ordering = ("full_name",)

@@ -303,11 +303,16 @@ class TestAccessAndScope:
         assert (await upload(anon, expense, "a.pdf", pdf_bytes())).status_code == 401
         assert (await anon.get(files_url(expense))).status_code == 401
 
-    async def test_a_viewer_without_edit_cannot_upload(self, admin, director):
+    async def test_a_viewer_without_edit_can_upload_and_comment(self, admin, director):
         _, expense = await new_expense(admin)
         r = await upload(director, expense, "a.pdf", pdf_bytes())
-        assert r.status_code in (403, 404)
-        assert await files_of(admin, expense) == []
+        assert r.status_code == 201
+        assert len(await files_of(admin, expense)) == 1
+        noted = await patch(director, expense, comment="visto")
+        assert noted.status_code == 200
+        assert noted.json()["comments"][-1]["body"] == "visto"
+        denied = await patch(director, expense, title="No")
+        assert denied.status_code == 403
 
     async def test_a_viewer_can_list_and_download(self, admin, director):
         _, expense = await new_expense(admin)

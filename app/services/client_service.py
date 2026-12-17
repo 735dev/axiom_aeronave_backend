@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.exceptions.admin import AdminError
@@ -10,6 +11,22 @@ from app.repositories.client import ClientRepository
 from app.services.base import ProjectService
 from app.utils.passengers import fold_text
 from app.utils.person_identity import client_document_key, prepare_client
+
+# A new client may bring its own code. Blank means the next CL- number.
+_CODE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,19}$")
+
+
+def clean_client_code(raw: object) -> str | None:
+    text = str(raw or "").strip().upper()
+    if not text:
+        return None
+    if _CODE.fullmatch(text) is None:
+        raise AdminError(
+            "validation",
+            "El código usa letras, números, punto, guion o guion bajo, hasta 20.",
+            field="code",
+        )
+    return text
 
 
 class ClientService(ProjectService[Client]):
@@ -33,6 +50,7 @@ class ClientService(ProjectService[Client]):
             "full_name": name,
             "name_key": fold_text(name),
             "document_key": client_document_key(cleaned["document_type"], cleaned["document_number"]),
+            "is_foreign": bool(data.get("is_foreign")),
             **cleaned,
         }
 
@@ -47,8 +65,18 @@ class ClientService(ProjectService[Client]):
         data = payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
         values = self._cleaned(data)
         await self._unique(values["document_key"], None)
-        code = await self.repository.next_code()
+        code = await self._code_for_new(data.get("code"))
         return await self.repository.create({**values, "code": code, "is_active": True})
+
+    async def _code_for_new(self, raw: object) -> str:
+        typed = clean_client_code(raw)
+        if typed is None:
+            return await self.repository.next_code()
+        found = await self.repository.by_code(typed)
+        if found is not None:
+            raise AdminError("duplicate", "Ya existe un cliente con ese código.", field="code")
+        await self.repository.cover_series(typed)
+        return typed
 
     async def update(self, id, data) -> Client:  # noqa: A002
         current = await self.repository.get_scoped(id)
@@ -57,6 +85,10 @@ class ClientService(ProjectService[Client]):
 
             raise NotFoundException(message="Client no encontrado")
         body = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
+        if "code" in body:
+            typed = clean_client_code(body.get("code"))
+            if typed is not None and typed != current.code:
+                raise AdminError("validation", "El código no se cambia.", field="code")
         merged = {
             "full_name": body.get("full_name", current.full_name),
             "kind": body.get("kind", current.kind),
@@ -65,6 +97,7 @@ class ClientService(ProjectService[Client]):
             "passport_number": body["passport_number"]
             if "passport_number" in body
             else current.passport_number,
+            "is_foreign": body["is_foreign"] if "is_foreign" in body else current.is_foreign,
         }
         values = self._cleaned(merged)
         if "is_active" in body and body["is_active"] is not None:

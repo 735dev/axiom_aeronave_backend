@@ -2,11 +2,15 @@
 
 from tests.e2e.closing_support import ready_operation, sign
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import OPERATION, TICKETS, get_ticket, make_operation, patch
+from tests.e2e.tickets_support import OPERATION, TICKETS, get_ticket, make_operation, next_departure, patch
 
 
 def _open(title: str = "Requerimiento") -> dict:
-    return {"type_code": "operation", "title": title, "payload": dict(OPERATION)}
+    return {
+        "type_code": "operation",
+        "title": title,
+        "payload": {**OPERATION, "departure_time": next_departure()},
+    }
 
 
 class TestWhoOpens:
@@ -25,13 +29,14 @@ class TestWhoOpens:
     async def test_operations_cannot_open_one(self, ops):
         assert (await ops.post(TICKETS, json=_open("No"))).status_code == 403
 
-    async def test_general_corrects_the_request_and_not_the_instruction(self, general):
+    async def test_general_corrects_the_ticket_and_does_not_record_planning(self, general):
         op = await make_operation(general)
         moved = await patch(general, op, payload={"departure_time": "09:15"})
         assert moved.status_code == 200, moved.text
         assert moved.json()["payload"]["departure_time"] == "09:15"
-        blocked = await patch(general, op, payload={"fbo_processed": True})
-        assert blocked.status_code == 403
+        # tickets.correct cambia un dato. No registra el paso de la tripulación.
+        instruction = await patch(general, op, payload={"fbo_processed": True})
+        assert instruction.status_code == 200, instruction.text
         step = await general.post(
             f"{TICKETS}{op['id']}/decisions/",
             json={"step_code": "planning", "decision": "done"},

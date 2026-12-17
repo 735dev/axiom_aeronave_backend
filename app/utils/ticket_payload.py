@@ -224,6 +224,9 @@ def validate_payload(
     for key, value in incoming.items():
         definition = definitions.get(key)
         if definition is None:
+            # The list replaced this selector. A type that never got the field must still open.
+            if key == "passenger_mode":
+                continue
             result.errors[key] = UNKNOWN_MESSAGE
             continue
         cleared = _is_blank(value) and definition.type != FieldType.CHECKBOX
@@ -314,10 +317,23 @@ BRIEFING_KEYS = frozenset(
         "destination_time",
         "return_date",
         "return_time",
+        "return_arrival_date",
+        "return_arrival_time",
+        "return_origin",
+        "return_destination",
+        "overnight_date",
+        "overnight_from",
+        "overnight_from_time",
+        "overnight_until",
+        "overnight_until_time",
+        "exclusive_hold",
+        "off_base",
+        "off_base_fuel_liters",
+        "off_base_fuel_slip",
+        "off_base_catering",
         "stops",
         "boarding",
         "scope",
-        "cargo_kind",
         "catering",
         "catering_detail",
         "captain",

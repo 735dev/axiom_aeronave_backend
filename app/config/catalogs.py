@@ -33,7 +33,7 @@ CATALOG_DEFINITIONS = (
     CatalogDefinition(
         "service_types",
         "Tipos de servicio",
-        "Clases de la RAV 119: pasajeros, carga, correo, a demanda, pacientes y valores",
+        "Personas, cosas, carga, animales vivos y los servicios del taxi aéreo",
     ),
     CatalogDefinition("aircraft_statuses", "Estados de aeronave", "Condición de la aeronave"),
     CatalogDefinition("aircraft_brands", "Marcas de aeronave", "Fabricantes de las aeronaves"),

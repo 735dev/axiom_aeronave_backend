@@ -18,7 +18,17 @@ from app.models.access import AppUser, Role
 
 ROLE_PILOT = "pilot"
 ROLE_COPILOT = "copilot"
+FLIGHT_CREW = frozenset({ROLE_PILOT, ROLE_COPILOT})
 _UNCHANGED = object()
+
+
+def shares_operational_step(
+    role_code: str | None, step_role_code: str | None, *, signature: bool
+) -> bool:
+    """Captain and copilot record the same operational steps. A signature stays personal."""
+    if signature or not role_code or not step_role_code or role_code == step_role_code:
+        return False
+    return role_code in FLIGHT_CREW and step_role_code in FLIGHT_CREW
 
 
 def sheet_people(extra: str | None) -> tuple[str, str]:

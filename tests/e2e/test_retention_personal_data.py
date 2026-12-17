@@ -1,13 +1,16 @@
 """Retention of passengers' personal data: closed operations past the line are anonymized."""
 
 import uuid
+from datetime import date
+
+import asyncpg
 
 from tests.e2e.attachments_support import attach, files_of
 from tests.e2e.closing_support import close_operation, ready_operation, set_signature, sign
-from tests.e2e.conftest import API
+from tests.e2e.conftest import API, _plain_dsn
 from tests.e2e.live_support import run_cli
 from tests.e2e.test_passengers import put
-from tests.e2e.tickets_support import ticket_url
+from tests.e2e.tickets_support import FUTURE_DAY, ticket_url
 
 SCRIPT = "app.scripts.purge_personal_data"
 LINE = {"PASSENGER_RETENTION_DAYS": "2000"}  # only the 2020 operations are past it
@@ -31,15 +34,37 @@ async def manifest(api, op) -> list[dict]:
     return r.json()
 
 
+async def age_closed_row(ticket_id: str, day: str) -> None:
+    """The public create refuses a past day. Retention still needs an old accounting date."""
+    if day >= date.today().isoformat():
+        return
+    conn = await asyncpg.connect(_plain_dsn())
+    try:
+        await conn.execute(
+            """
+            UPDATE ticket
+               SET accounting_date = $1::date,
+                   payload = jsonb_set(payload, '{date}', to_jsonb($2::text), true)
+             WHERE id = $3::uuid
+            """,
+            date.fromisoformat(day),
+            day,
+            ticket_id,
+        )
+    finally:
+        await conn.close()
+
+
 async def operation_with_manifest(api, tag: str, day: str, close: bool) -> tuple[dict, list[dict]]:
     await set_signature(api)
-    op = await ready_operation(api, date=day)
+    op = await ready_operation(api, date=FUTURE_DAY)
     passport = (await attach(api, op, "pasaporte.png", field_key="passport"))["files"][0]["id"]
     people = [person(tag, 1, passport), person(tag, 2)]
     assert (await put(api, op, people)).status_code == 200
     if close:
         assert (await sign(api, op)).status_code == 201
         assert (await close_operation(api, op)).status_code == 200
+    await age_closed_row(op["id"], day)
     return op, people
 
 
@@ -64,7 +89,7 @@ class TestAnonymization:
         after = await manifest(admin, old)
         assert [p["id"] for p in after] == [p["id"] for p in before]  # same rows, same order
         for p in after:
-            assert p["full_name"] == "Pasajero anonimizado"
+            assert p["full_name"] == "Persona anonimizada"
             assert p["document"].startswith("ANON-")
             assert p["nationality"] is None and p["passport_file_id"] is None
         assert len({p["document"] for p in after}) == len(after)

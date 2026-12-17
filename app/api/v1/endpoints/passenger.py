@@ -37,6 +37,15 @@ def _manifest(rows) -> list[PassengerRead]:
             has_disability=r.has_disability,
             needs_wheelchair=r.needs_wheelchair,
             has_minor_permit=r.has_minor_permit,
+            birth_record=r.birth_record,
+            documents=list(r.documents or []),
+            travels_with_parents=r.travels_with_parents,
+            notarized_permit=r.notarized_permit,
+            disability_note=r.disability_note,
+            traveled=r.traveled,
+            alights_at=r.alights_at,
+            boards_at=r.boards_at,
+            leg=r.leg,
         )
         for r in rows
     ]

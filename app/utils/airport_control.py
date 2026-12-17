@@ -7,7 +7,6 @@ from typing import Any
 UNCONTROLLED = "uncontrolled"
 CONTROLLED = "controlled"
 PERMIT_FLAG = "inac_permit"
-PERMIT_NUMBER = "inac_permit_number"
 
 
 def uncontrolled_points(points: list[str], controls: dict[str, str | None]) -> list[str]:
@@ -23,13 +22,11 @@ def uncontrolled_points(points: list[str], controls: dict[str, str | None]) -> l
 def permit_problem(payload: dict[str, Any], uncontrolled: list[str]) -> str | None:
     if not uncontrolled:
         return None
-    number = payload.get(PERMIT_NUMBER)
-    number_text = number.strip() if isinstance(number, str) else ""
-    if payload.get(PERMIT_FLAG) is True and number_text:
+    if payload.get(PERMIT_FLAG) is True:
         return None
     places = ", ".join(uncontrolled)
     return (
         "La ruta usa un aeropuerto no controlado "
         f"({places}). Hace falta el permiso especial del INAC, "
-        "pedido con 24 horas, y su número."
+        "pedido con 24 horas."
     )

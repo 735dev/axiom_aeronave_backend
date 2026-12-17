@@ -1,9 +1,16 @@
 import asyncio
 import re
+from datetime import date
 
 import pytest
 
-from tests.e2e.tickets_support import TICKETS, make_expense, make_operation, post_expense
+from tests.e2e.tickets_support import (
+    FUTURE_DAY,
+    TICKETS,
+    make_expense,
+    make_operation,
+    post_expense,
+)
 
 OP_CODE = re.compile(r"^([A-Z0-9]+)-(\d{3,})-(\d{2})$")
 
@@ -76,12 +83,16 @@ class TestOperationCodes:
         assert other["code"].startswith("YV2822-")
 
     async def test_sequence_restarts_each_year(self, admin):
-        y26 = await make_operation(admin, date="2026-05-01")
-        y27 = await make_operation(admin, date="2027-05-01")
-        assert y26["code"].endswith("-26") and y27["code"].endswith("-27")
-        assert number_of(y27["code"]) >= 1
-        again = await make_operation(admin, date="2027-06-01")
-        assert number_of(again["code"]) == number_of(y27["code"]) + 1
+        today = date.today()
+        this_day = today if today.month == 12 and today.day > 28 else date(today.year, 12, 28)
+        next_year = this_day.year + 1
+        y_now = await make_operation(admin, date=this_day.isoformat())
+        y_next = await make_operation(admin, date=f"{next_year}-05-01")
+        assert y_now["code"].endswith(f"-{this_day.year % 100:02d}")
+        assert y_next["code"].endswith(f"-{next_year % 100:02d}")
+        assert number_of(y_next["code"]) >= 1
+        again = await make_operation(admin, date=f"{next_year}-06-01")
+        assert number_of(again["code"]) == number_of(y_next["code"]) + 1
 
     async def test_year_comes_from_the_accounting_date(self, admin):
         op = await make_operation(admin, date="2031-12-31")
@@ -104,7 +115,7 @@ class TestOperationCodes:
         body = {
             "type_code": "operation",
             "payload": {
-                "date": "2026-08-19",
+                "date": FUTURE_DAY,
                 "origin": "SVMI",
                 "destination": "PZO",
                 "departure_time": "08:00",
@@ -132,7 +143,7 @@ class TestOperationCodes:
             json={
                 "type_code": "operation",
                 "payload": {
-                    "date": "2026-08-19",
+                    "date": FUTURE_DAY,
                     "origin": "SVMI",
                     "destination": "PZO",
                     "departure_time": "08:00",

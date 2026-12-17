@@ -229,11 +229,12 @@
   "PATCH /api/v1/tickets/{id}/": {
     "access": "permission",
     "permissions": [
+      "tickets.view",
       "tickets.edit",
       "operations.request",
       "tickets.decide_any"
     ],
-    "description": "Edit is per type. operations.request may correct only the client request on an operation. tickets.decide_any may save another role's step answers.",
+    "description": "Anyone who can view the ticket may add a comment. Other changes stay on edit, the client request, or decide_any.",
     "prefix_match": true
   },
   "GET /api/v1/tickets/{id}/history/": {
@@ -374,10 +375,11 @@
   "POST /api/v1/tickets/{id}/attachments/": {
     "access": "permission",
     "permissions": [
+      "tickets.view",
       "tickets.edit",
       "tickets.decide_any"
     ],
-    "description": "Multipart upload. The step's role uses tickets.edit; tickets.decide_any attaches for another role.",
+    "description": "Multipart upload. Anyone who can view the open ticket may attach one or more files.",
     "prefix_match": true
   },
   "GET /api/v1/tickets/{id}/attachments/{file_id}/download/": {
@@ -543,6 +545,26 @@
     "access": "permission",
     "permissions": ["persons.manage"],
     "description": "Update a person."
+  },
+  "POST /api/v1/persons/{id}/files/": {
+    "access": "permission",
+    "permissions": ["persons.manage"],
+    "description": "Attach a document file to a person."
+  },
+  "GET /api/v1/persons/{id}/files/{stored}/": {
+    "access": "permission",
+    "permissions": ["persons.view"],
+    "description": "Download a document file of a person."
+  },
+  "POST /api/v1/persons/{id}/files/": {
+    "access": "permission",
+    "permissions": ["persons.manage"],
+    "description": "Attach a document file to a person."
+  },
+  "GET /api/v1/persons/{id}/files/{stored}/": {
+    "access": "permission",
+    "permissions": ["persons.view"],
+    "description": "Download a document file of a person."
   },
   "GET /api/v1/reconciliation/": {
     "access": "permission",

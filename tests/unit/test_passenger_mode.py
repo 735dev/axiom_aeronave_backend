@@ -39,6 +39,18 @@ def test_the_list_replaces_typed_counts():
     assert payload["boarding"] == ""
 
 
+def test_a_stopover_picks_people_up_at_the_origin_or_a_stop():
+    from app.utils.passenger_mode import boarding_problem, leg_value, pickup_codes
+
+    payload = {"origin": "svmp", "destination": "SVMI", "stops": "SVBC 2026-12-20 09:00"}
+    assert pickup_codes(payload) == ["SVMP", "SVBC"]
+    assert boarding_problem(payload, "svbc") is None
+    assert boarding_problem(payload, "SVMI") == "El aeropuerto donde se recoge no está en la ruta."
+    assert leg_value("back", round_trip=True) == "back"
+    assert leg_value("sideways", round_trip=True) == "both"
+    assert leg_value("back", round_trip=False) is None
+
+
 def test_getting_off_must_be_a_stop_or_the_destination():
     payload = {"destination": "SVMI", "stops": "SVBC 2026-12-20 09:00"}
     assert landing_codes(payload) == ["SVBC", "SVMI"]

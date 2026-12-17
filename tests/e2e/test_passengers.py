@@ -5,7 +5,7 @@ import uuid
 from tests.e2e.attachments_support import attach, files_of
 from tests.e2e.closing_support import audit_events, closed_operation
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import make_expense, make_operation, ticket_url
+from tests.e2e.tickets_support import FUTURE_DAY, make_expense, make_operation, patch, ticket_url
 
 ZERO = "00000000-0000-0000-0000-000000000000"
 MARIA = {
@@ -112,7 +112,7 @@ class TestManifest:
         await put(ops, op, [person("Solo Uno")])
         assert [p["full_name"] for p in await manifest(ops, op)] == ["Solo Uno"]
 
-    async def test_the_manifest_must_name_every_selected_person(self, ops):
+    async def test_the_list_replaces_a_previous_headcount_until_departure(self, ops):
         op = await make_operation(
             ops,
             passengers_adults=2,
@@ -120,15 +120,18 @@ class TestManifest:
             passengers_seniors=0,
         )
         assert op["payload"]["passengers"] == 3
-        short = await put(ops, op, [person("Uno"), person("Dos")])
-        assert short.status_code == 422
-        assert "3" in short.text
-        assert await manifest(ops, op) == []
-        saved = await put(ops, op, [person("Uno"), person("Dos"), person("Tres")])
+        saved = await put(ops, op, [person("Uno"), person("Dos")])
         assert saved.status_code == 200
-        assert len(saved.json()) == 3
-        assert (await put(ops, op, [])).status_code == 422
-        assert len(await manifest(ops, op)) == 3
+        assert len(saved.json()) == 2
+        cleared = await put(ops, op, [])
+        assert cleared.status_code == 200
+        assert await manifest(ops, op) == []
+        await put(ops, op, [person("Otra")])
+        left = await patch(ops, op, payload={"actual_departure": "08:15"})
+        assert left.status_code == 200, left.text
+        blocked = await put(ops, op, [person("Tarde")])
+        assert blocked.status_code == 409
+        assert [row["full_name"] for row in await manifest(ops, op)] == ["Otra"]
 
     async def test_an_empty_list_clears_the_manifest(self, ops):
         op = await make_operation(ops)
@@ -311,7 +314,7 @@ class TestSearch:
         [hit] = (await found(admin, t))[0]["operations"]
         assert hit["id"] == op["id"] and hit["code"] == op["code"]
         assert hit["status_code"] == op["status_code"] and hit["status_name"]
-        assert hit["date"] == "2026-08-19" and hit["route"] == "SVMI → PZO"
+        assert hit["date"] == FUTURE_DAY and hit["route"] == "SVMI → PZO"
         assert hit["status_is_final"] is False
 
     async def test_no_match_is_an_empty_list_not_an_error(self, admin):
@@ -350,8 +353,8 @@ class TestSearch:
 
     async def test_most_recent_operation_first(self, admin):
         number = f"{uuid.uuid4().int % 10**8:08d}"
-        old = await make_operation(admin, date="2026-01-05")
-        new = await make_operation(admin, date="2026-06-05")
+        old = await make_operation(admin, date="2090-01-05")
+        new = await make_operation(admin, date="2090-06-05")
         await put(admin, old, [person("Pax", f"V{number}")])
         await put(admin, new, [person("Pax", f"V{number}")])
         dates = [o["date"] for o in (await found(admin, number))[0]["operations"]]

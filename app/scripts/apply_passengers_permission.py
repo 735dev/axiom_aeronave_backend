@@ -71,8 +71,8 @@ async def run_upgrade(session: AsyncSession) -> SeedReport:
                 action=AuditAction.UPDATE,
                 entity=AuditEntity.ROLE,
                 entity_id="passengers-permission",
-                entity_label="Permiso de pasajeros",
-                summary=f"Consulta de pasajeros por permiso: {detail}",
+                entity_label="Permiso del manifiesto",
+                summary=f"Consulta del manifiesto por permiso: {detail}",
                 actor=SYSTEM_ACTOR,
             )
         )

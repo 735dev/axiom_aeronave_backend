@@ -191,7 +191,7 @@ class TestUserImport:
 
     async def test_cannot_assign_a_role_beyond_own_permissions(self, new_account, uniq):
         api, _, _ = await new_account(["users.manage", "users.view"])
-        rows = [user_row(f"{uniq('p')}@example.com", "operations")]
+        rows = [user_row(f"{uniq('p')}@example.com", "pilot")]
         r = await import_users(api, rows)
         assert r.status_code == 200
         assert [(e["row"], e["field"]) for e in r.json()["errors"]] == [(1, "role_code")]

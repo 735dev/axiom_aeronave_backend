@@ -41,15 +41,6 @@ INAC_FIELDS: tuple[dict[str, Any], ...] = (
         "edit_permission": "operations.request",
         "sort_order": 41,
     },
-    {
-        "key": "inac_permit_number",
-        "label": "Número del permiso INAC",
-        "type": "text",
-        "help": "El número del permiso especial.",
-        "depends_on": "when:inac_permit",
-        "edit_permission": "operations.request",
-        "sort_order": 42,
-    },
 )
 
 
@@ -103,6 +94,12 @@ async def _inac_fields(session: AsyncSession, report: SeedReport) -> None:
                 sort_order=spec["sort_order"],
             )
         )
+        report.add("inac_fields")
+    # The permit file replaced the typed number.
+    for field in list(ticket_type.fields):
+        if field.key != "inac_permit_number":
+            continue
+        await session.delete(field)
         report.add("inac_fields")
     await session.flush()
 

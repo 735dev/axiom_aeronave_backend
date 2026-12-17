@@ -205,11 +205,10 @@ class TestEditAndCreatePermissions:
         r = await maintenance.post(TICKETS, json={"type_code": "operation", "payload": OPERATION})
         assert r.status_code == 403
 
-    async def test_global_create_cannot_write_the_operation_instruction(self, pilot):
-        # tickets.create abre el alta. La instrucción es de Operaciones, así que
-        # esos campos no se guardan y la operación no se crea.
+    async def test_global_create_cannot_open_an_operation(self, pilot):
+        # tickets.create abre los demás tipos. La operación exige tickets.create.operation.
         r = await pilot.post(TICKETS, json={"type_code": "operation", "payload": OPERATION})
-        assert r.status_code == 422
+        assert r.status_code == 403
 
     async def test_edit_per_type(self, new_account, admin):
         api = await only(new_account, "tickets.view", "tickets.edit.expense")

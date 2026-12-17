@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.access import AppUser
@@ -21,6 +21,8 @@ class CalendarEvent(IdMixin, TimestampMixin, Base):
     #: Minutes before starts_at. Null means no reminder.
     remind_minutes: Mapped[int | None] = mapped_column(Integer)
     notes: Mapped[str | None] = mapped_column(Text)
+    aircraft_code: Mapped[str | None] = mapped_column(String(20))
+    blocks_aircraft: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     ticket_id: Mapped[UUID | None] = mapped_column(
         UUID_TYPE, ForeignKey("ticket.id", ondelete="SET NULL"), index=True
     )

@@ -54,6 +54,8 @@ class CalendarService:
             "remind_minutes": event.remind_minutes,
             "notes": event.notes,
             "ticket_id": event.ticket_id,
+            "aircraft_code": event.aircraft_code,
+            "blocks_aircraft": event.blocks_aircraft,
             "created_by_name": event.created_by_name,
             "reminded_at": event.reminded_at,
             "assignees": CalendarService._assignees(event),
@@ -99,6 +101,24 @@ class CalendarService:
     def _check_window(self, starts_at: datetime, ends_at: datetime | None) -> None:
         if ends_at is not None and _aware(ends_at) < _aware(starts_at):
             raise AdminError("validation", "La hora de fin es anterior al inicio.", field="ends_at")
+
+    @staticmethod
+    def _tail(data: dict) -> tuple[str | None, bool]:
+        code = str(data.get("aircraft_code") or "").strip().upper() or None
+        blocks = bool(data.get("blocks_aircraft"))
+        if blocks and not code:
+            raise AdminError(
+                "validation",
+                "Indica la matrícula que queda indisponible.",
+                field="aircraft_code",
+            )
+        if blocks and data.get("ends_at") is None:
+            raise AdminError(
+                "validation",
+                "Un mantenimiento que deja el avión indisponible necesita hora de fin.",
+                field="ends_at",
+            )
+        return code, blocks
 
     async def between(self, start: datetime, end: datetime) -> list[dict]:
         rows = await self.repository.between(_aware(start), _aware(end))
@@ -229,6 +249,7 @@ class CalendarService:
 
     async def create(self, data: dict) -> dict:
         self._check_window(data["starts_at"], data.get("ends_at"))
+        tail, blocks = self._tail(data)
         principal = current_principal(self.request)
         event = CalendarEvent(
             title=data["title"].strip(),
@@ -237,6 +258,8 @@ class CalendarService:
             remind_minutes=data.get("remind_minutes"),
             notes=(data.get("notes") or "").strip() or None,
             ticket_id=data.get("ticket_id"),
+            aircraft_code=tail,
+            blocks_aircraft=blocks,
             created_by_id=principal.user_id,
             created_by_name=principal.full_name,
         )
@@ -265,6 +288,17 @@ class CalendarService:
             event.reminded_at = None
         if "notes" in data and data["notes"] is not None:
             event.notes = data["notes"].strip() or None
+        if "aircraft_code" in data or "blocks_aircraft" in data:
+            merged = {
+                "aircraft_code": data.get("aircraft_code", event.aircraft_code),
+                "blocks_aircraft": data["blocks_aircraft"]
+                if "blocks_aircraft" in data and data["blocks_aircraft"] is not None
+                else event.blocks_aircraft,
+                "ends_at": event.ends_at,
+            }
+            tail, blocks = self._tail(merged)
+            event.aircraft_code = tail
+            event.blocks_aircraft = blocks
         if "assignee_ids" in data:
             self._assign(event, await self._users(data.get("assignee_ids") or []))
         self._check_window(event.starts_at, event.ends_at)

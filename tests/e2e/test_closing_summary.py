@@ -84,21 +84,14 @@ class TestProgressByRole:
 
     async def test_a_registered_step_moves_from_pending_to_done(self, ops, admin):
         op = await make_operation(admin)
-        row = lambda b: next(
-            r for r in b["progress"] if r["role_name"] == "Gerencia de Operaciones"
-        )
+        row = lambda b: next(r for r in b["progress"] if r["role_name"] == "Piloto")
         before = row(await closing(ops, op))
         assert (await decide(ops, op, "planning")).status_code == 201
         after = row(await closing(ops, op))
         assert after["done"] == before["done"] + 1
         assert any("Planificación" in p for p in before["pending"])
         assert not any("Planificación" in p for p in after["pending"])
-        # Operaciones no longer signs: each signature is pending on its own role.
-        assert not any("Firma" in p for p in after["pending"])
-        pilot_row = next(
-            r for r in (await closing(ops, op))["progress"] if r["role_name"] == "Piloto"
-        )
-        assert any("Firma del capitán" in p for p in pilot_row["pending"])
+        assert any("Firma del capitán" in p for p in after["pending"])
 
     async def test_pending_items_name_the_ticket_they_belong_to(self, ops):
         op = await make_operation(ops)
@@ -335,8 +328,7 @@ class TestSigners:
         assert can(await closing(maintenance, op)) == ["sign_maintenance"]
         assert can(await closing(avsec, op)) == ["sign_avsec"]
         assert can(await closing(general, op)) == ["sign_general"]
-        # tickets.decide_any no abre una firma.
-        assert can(await closing(ops, op)) == []
+        # El piloto firma la suya. Administración no firma ninguna.
         assert can(await closing(admin, op)) == []
 
     async def test_a_signed_step_names_who_signed_and_stops_being_signable(self, ops, pilot):

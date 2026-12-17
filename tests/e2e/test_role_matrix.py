@@ -8,7 +8,7 @@ import random
 
 from tests.e2e.attachments_support import child_of
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import make_operation, post_expense, ticket_url
+from tests.e2e.tickets_support import FUTURE_DAY, make_operation, post_expense, ticket_url
 
 
 class TestGeneralOpensTheOperation:
@@ -17,7 +17,7 @@ class TestGeneralOpensTheOperation:
     ):
         refused = await ops.post(
             f"{API}/tickets/",
-            json={"type_code": "operation", "title": "No", "payload": {"date": "2026-08-19"}},
+            json={"type_code": "operation", "title": "No", "payload": {"date": FUTURE_DAY}},
         )
         assert refused.status_code == 403
         opened = await general.post(
@@ -26,7 +26,7 @@ class TestGeneralOpensTheOperation:
                 "type_code": "operation",
                 "title": "Requerimiento",
                 "payload": {
-                    "date": "2026-08-19",
+                    "date": FUTURE_DAY,
                     "origin": "SVMI",
                     "destination": "PZO",
                     "aircraft": "YV2323",

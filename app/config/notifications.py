@@ -23,7 +23,6 @@ TITLE_MAX = 200
 BODY_MAX = 600
 
 # Role codes the events address (stable; the id changes if a role is recreated).
-ROLE_OPERATIONS = "operations"
 ROLE_MAINTENANCE = "maintenance"
 ROLE_ADMIN = "admin"
 ROLE_PILOT = "pilot"

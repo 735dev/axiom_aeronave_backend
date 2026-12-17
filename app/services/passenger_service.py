@@ -20,17 +20,31 @@ from app.repositories.passenger import PassengerMatch, TicketPassengerRepository
 from app.repositories.ticket_support import TicketSupportRepository
 from app.services.base import ProjectService
 from app.utils.capacity import seat_limit, seat_message
-from app.utils.headcount import manifest_size_issue
 from app.utils.passenger_mode import (
-    MODE_COUNTS,
     MODE_PEOPLE,
     age_group,
+    clear_people_counts,
     flight_day,
+    boarding_problem,
+    condition_modes,
     landing_problem,
+    leg_value,
+    pickup_codes,
     write_people_counts,
 )
 from app.utils.passengers import clean_query, document_query, fold_text
-from app.utils.person_identity import manifest_issue, person_document_key, travel_day
+from app.utils.person_identity import (
+    FLIGHT_UNFIT,
+    UNFIT_MESSAGE,
+    compose_documents,
+    disability_note_for,
+    manifest_fingerprint,
+    manifest_issue,
+    may_mark_manifest,
+    person_document_key,
+    travel_day,
+    document_of,
+)
 from app.utils.reservation import occupation, overlaps, passenger_busy_message
 from app.utils.ticket_access import can_edit, viewable_type_codes
 
@@ -89,9 +103,24 @@ class PassengerService(ProjectService[Ticket]):
         if ticket.status.is_final:
             await self.repository.record_denied(ticket, "actualizar el manifiesto de")
             raise TicketError("locked", f"{ticket.code} está cerrado y no admite cambios.")
+        departed_at = (ticket.payload or {}).get("actual_departure")
+        departed = isinstance(departed_at, str) and bool(departed_at.strip())
+        crew = may_mark_manifest(self.principal.role_code)
+        # After departure only the pilot and the copilot may mark who flew.
+        # Everyone else is refused before any other change is considered.
+        if departed and not crew:
+            await self.repository.record_denied(ticket, "actualizar el manifiesto de")
+            raise TicketError(
+                "locked",
+                "El vuelo ya salió. Las personas se agregan o se quitan antes de la salida.",
+            )
 
         international = (ticket.payload or {}).get("scope") == "international"
         travel_on = travel_day(ticket.payload) or date.today()
+        existing = await self.repository.manifest(ticket.id)
+        previous_traveled = {row.document_key: row.traveled for row in existing}
+        aboard = {row.document_key for row in existing}
+        aboard_ids = {row.person_id for row in existing if row.person_id}
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()
         for item in body["passengers"]:
@@ -100,6 +129,27 @@ class PassengerService(ProjectService[Ticket]):
             passport = (item.get("passport_number") or "") or None
             if isinstance(passport, str):
                 passport = passport.strip() or None
+            raw_documents = item.get("documents") or []
+            dumped = [
+                doc.model_dump() if hasattr(doc, "model_dump") else doc for doc in raw_documents
+            ]
+            doc_problem, documents = compose_documents(
+                document=document,
+                passport_number=passport,
+                birth_record=item.get("birth_record"),
+                notarized_permit=item.get("notarized_permit"),
+                documents=dumped,
+            )
+            if doc_problem:
+                raise PassengerError("validation", doc_problem, "passengers")
+            document = document or (document_of(documents, "cedula") or "")
+            passport = passport or document_of(documents, "passport")
+            birth_record = (item.get("birth_record") or "").strip() or document_of(
+                documents, "birth_record"
+            )
+            notarized = (item.get("notarized_permit") or "").strip() or document_of(
+                documents, "notarized_permit"
+            )
             problem = manifest_issue(
                 full_name=name,
                 nationality=item.get("nationality"),
@@ -110,11 +160,14 @@ class PassengerService(ProjectService[Ticket]):
                 passport_expires_on=item.get("passport_expires_on"),
                 international=international,
                 travel_on=travel_on,
+                birth_record=birth_record,
+                travels_with_parents=item.get("travels_with_parents"),
+                notarized_permit=notarized,
             )
             if problem:
                 raise PassengerError("validation", problem, "passengers")
-            key = person_document_key(document, passport)
-            label = document or passport or ""
+            key = person_document_key(document, passport, birth_record)
+            label = document or passport or birth_record or ""
             if key in seen:
                 raise PassengerError(
                     "validation",
@@ -131,12 +184,34 @@ class PassengerService(ProjectService[Ticket]):
                     "El pasaporte debe ser un soporte de esta operación.",
                     "passengers",
                 )
-            person_id = await self._linked_person(ticket, item, name, document, passport, key)
+            person_id = await self._linked_person(
+                ticket,
+                item,
+                name,
+                document,
+                passport,
+                key,
+                birth_record=birth_record,
+                notarized=notarized,
+                documents=documents,
+                already=key in aboard or item.get("person_id") in aboard_ids,
+            )
             born = item.get("birth_date")
+            modes = condition_modes(ticket.payload)
+            leg = leg_value(item.get("leg"), round_trip="round_trip" in modes)
             where = (item.get("alights_at") or "").strip().upper() or None
+            boards = (item.get("boards_at") or "").strip().upper() or None
+            if leg == "back":
+                where = None
+                boards = None
+            elif "stopover" not in modes or len(pickup_codes(ticket.payload)) < 2:
+                boards = None
             off = landing_problem(ticket.payload, where)
             if off:
                 raise PassengerError("validation", off, "passengers")
+            boarded = boarding_problem(ticket.payload, boards)
+            if boarded:
+                raise PassengerError("validation", boarded, "passengers")
             rows.append(
                 {
                     "full_name": name,
@@ -152,35 +227,93 @@ class PassengerService(ProjectService[Ticket]):
                     "has_disability": bool(item.get("has_disability")),
                     "needs_wheelchair": bool(item.get("needs_wheelchair")),
                     "has_minor_permit": bool(item.get("has_minor_permit")),
+                    "birth_record": birth_record,
+                    "documents": documents,
+                    "travels_with_parents": item.get("travels_with_parents"),
+                    "notarized_permit": notarized,
+                    "disability_note": disability_note_for(
+                        bool(item.get("has_disability")), item.get("disability_note")
+                    ),
+                    "traveled": (
+                        bool(item.get("traveled")) if crew else previous_traveled.get(key, False)
+                    ),
                     "alights_at": where,
+                    "boards_at": boards,
+                    "leg": leg,
                     "name_key": fold_text(name),
                     "document_key": key,
                 }
             )
-        mode = (ticket.payload or {}).get("passenger_mode")
-        if mode == MODE_COUNTS:
-            raise PassengerError(
-                "validation",
-                "Esta operación indica las personas por cantidades, no por lista.",
-                "passengers",
+        if departed and not self._same_manifest(existing, rows):
+            await self.repository.record_denied(ticket, "actualizar el manifiesto de")
+            raise TicketError(
+                "locked",
+                "El vuelo ya salió. Las personas se agregan o se quitan antes de la salida.",
             )
-        if mode == MODE_PEOPLE:
-            payload = dict(ticket.payload or {})
+        payload = dict(ticket.payload or {})
+        payload["passenger_mode"] = MODE_PEOPLE
+        if rows:
             write_people_counts(payload, [row["birth_date"] for row in rows], flight_day(payload))
-            ticket.payload = payload
-            flag_modified(ticket, "payload")
-        mismatch = manifest_size_issue(ticket.payload, len(rows))
-        if mismatch:
-            raise PassengerError("validation", mismatch, "passengers")
+        else:
+            clear_people_counts(payload)
+        ticket.payload = payload
+        flag_modified(ticket, "payload")
         await self._guard_manifest_seats(ticket, len(rows))
         await self._reject_same_hour(ticket, rows)
         return await self.repository.replace_manifest(ticket, rows)
+
+    def _same_manifest(self, saved: list[TicketPassenger], rows: list[dict[str, Any]]) -> bool:
+        """True when only the traveled mark changed. Documents are compared after merge."""
+
+        def shaped(row: dict[str, Any]) -> dict[str, Any]:
+            _, documents = compose_documents(
+                document=row.get("document"),
+                passport_number=row.get("passport_number"),
+                birth_record=row.get("birth_record"),
+                notarized_permit=row.get("notarized_permit"),
+                documents=row.get("documents"),
+            )
+            copy = dict(row)
+            copy["documents"] = documents
+            return copy
+
+        previous = [
+            shaped(
+                {
+                    "document_key": person.document_key,
+                    "full_name": person.full_name,
+                    "document": person.document,
+                    "nationality": person.nationality,
+                    "birth_date": person.birth_date,
+                    "is_foreign": person.is_foreign,
+                    "passport_number": person.passport_number,
+                    "passport_expires_on": person.passport_expires_on,
+                    "birth_record": person.birth_record,
+                    "notarized_permit": person.notarized_permit,
+                    "travels_with_parents": person.travels_with_parents,
+                    "has_disability": person.has_disability,
+                    "disability_note": person.disability_note,
+                    "needs_wheelchair": person.needs_wheelchair,
+                    "has_minor_permit": person.has_minor_permit,
+                    "alights_at": person.alights_at,
+                    "boards_at": person.boards_at,
+                    "leg": person.leg,
+                    "person_id": person.person_id,
+                    "passport_ref": person.passport_ref,
+                    "documents": list(person.documents or []),
+                }
+            )
+            for person in saved
+        ]
+        return manifest_fingerprint(previous) == manifest_fingerprint([shaped(row) for row in rows])
 
     async def _reject_same_hour(self, ticket: Ticket, rows: list[dict[str, Any]]) -> None:
         window = occupation(ticket.payload or {})
         if window is None:
             return
-        seated = [(row["full_name"], row["document_key"]) for row in rows if row.get("document_key")]
+        seated = [
+            (row["full_name"], row["document_key"]) for row in rows if row.get("document_key")
+        ]
         if not seated:
             return
         trips = await self.repository.open_trips([key for _, key in seated], ticket.id)
@@ -220,6 +353,11 @@ class PassengerService(ProjectService[Ticket]):
         document: str,
         passport: str | None,
         key: str,
+        *,
+        birth_record: str | None,
+        notarized: str | None,
+        documents: list[dict[str, str]],
+        already: bool,
     ):
         """A person stays in the directory only when the operation has a client.
 
@@ -235,6 +373,7 @@ class PassengerService(ProjectService[Ticket]):
                     "passengers",
                 )
             return None
+        has_disability = bool(item.get("has_disability"))
         values = {
             "full_name": name,
             "nationality": str(item.get("nationality") or "").strip(),
@@ -243,10 +382,22 @@ class PassengerService(ProjectService[Ticket]):
             "document": document,
             "passport_number": passport,
             "passport_expires_on": item.get("passport_expires_on"),
+            "birth_record": birth_record,
+            "documents": documents,
+            "travels_with_parents": item.get("travels_with_parents"),
+            "notarized_permit": notarized,
+            "has_disability": has_disability,
+            "disability_note": disability_note_for(has_disability, item.get("disability_note")),
             "name_key": fold_text(name),
             "document_key": key,
             "is_active": True,
         }
+
+        def reject_if_unfit(person: Any) -> None:
+            # Already on this manifest: the crew can still mark who flew.
+            if person.flight_status == FLIGHT_UNFIT and not already:
+                raise PassengerError("validation", UNFIT_MESSAGE, "passengers")
+
         if wanted is not None:
             person = await self.persons.get(wanted)
             if person is None or person.client_id != ticket.client_id:
@@ -255,6 +406,7 @@ class PassengerService(ProjectService[Ticket]):
                     "La persona no pertenece al cliente de esta operación.",
                     "passengers",
                 )
+            reject_if_unfit(person)
             other = await self.persons.by_document_key(ticket.client_id, key)
             if other is not None and other.id != person.id:
                 raise PassengerError(
@@ -266,9 +418,12 @@ class PassengerService(ProjectService[Ticket]):
             return saved.id
         found = await self.persons.by_document_key(ticket.client_id, key)
         if found is not None:
+            reject_if_unfit(found)
             saved = await self.persons.apply(found, values)
             return saved.id
-        created = await self.persons.create({**values, "client_id": ticket.client_id})
+        created = await self.persons.create(
+            {**values, "client_id": ticket.client_id, "flight_status": "fit"}
+        )
         return created.id
 
     async def search(self, query: str) -> list[PassengerMatch]:

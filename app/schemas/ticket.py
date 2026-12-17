@@ -24,6 +24,7 @@ from app.config.tickets import (
     RelationKind,
 )
 from app.schemas.attachment import AttachmentRead
+from app.utils.crew_link import shares_operational_step
 from app.schemas.closing import ClosingStampRead
 from app.schemas.common import OptionalText, RequestModel
 from app.schemas.passenger import PassengerBody
@@ -190,6 +191,7 @@ class TicketRead(BaseModel):
     aircraft_code: str | None = None
     client_id: UUID | None = None
     client_name: str | None = None
+    client_code: str | None = None
     payload: dict[str, Any] = {}
     money: MoneyRead | None = None
     relations: list[RelationRead] = []
@@ -215,10 +217,17 @@ class TicketRead(BaseModel):
         held = ctx.get("permissions", frozenset())
         sees_full = ctx.get("sees_full_ticket", True)
         role_id = ctx.get("role_id")
+        role_code = ctx.get("role_code")
         own_steps = {
             step.code
             for step in ticket_type.steps
-            if role_id is not None and step.role_id == role_id
+            if role_id is not None
+            and (
+                step.role_id == role_id
+                or shares_operational_step(
+                    role_code, getattr(step, "role_code", None), signature=step.requires_signature
+                )
+            )
         }
         money = None
         if obj.amount is not None:
@@ -261,6 +270,7 @@ class TicketRead(BaseModel):
             "aircraft_code": obj.aircraft_code,
             "client_id": obj.client_id,
             "client_name": obj.client.full_name if getattr(obj, "client", None) else None,
+            "client_code": obj.client.code if getattr(obj, "client", None) else None,
             "payload": visible_payload(
                 obj.payload or {},
                 ticket_type.fields,

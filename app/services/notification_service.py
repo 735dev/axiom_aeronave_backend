@@ -18,10 +18,9 @@ from app.config.notifications import (
     NO_OPERATION,
     ROLE_ADMIN,
     ROLE_AVSEC,
+    ROLE_COPILOT,
     ROLE_GROUND,
     ROLE_MAINTENANCE,
-    ROLE_OPERATIONS,
-    ROLE_COPILOT,
     ROLE_PILOT,
     TITLE_MAX,
     TYPE_INAC,
@@ -156,7 +155,7 @@ class NotificationService(ProjectService[Notification]):
                     NotificationKind.NAVAID_PENDING,
                     "Permiso INAC pendiente",
                     f"{ticket.code} ({parent}) tiene requisitos del INAC pendientes",
-                    [ROLE_OPERATIONS],
+                    [ROLE_PILOT, ROLE_COPILOT],
                 )
             )
         if ticket.type.code == TYPE_TECHNICAL_REPORT:
@@ -201,7 +200,7 @@ class NotificationService(ProjectService[Notification]):
                 "Permiso INAC pendiente",
                 f'{ticket.code} ({ticket.parent_code or NO_OPERATION}) pasó a "{ticket.status.name}"',
                 ticket,
-                roles=await self._roles([ROLE_OPERATIONS]),
+                roles=await self._roles([ROLE_PILOT, ROLE_COPILOT]),
             )
         if ticket.type.is_root and ticket.status.is_final and ticket.status.counts_as_committed:
             # Cancelling is final too, but it is not a signed close.
@@ -210,7 +209,7 @@ class NotificationService(ProjectService[Notification]):
                 "Operación cerrada y firmada",
                 f"{ticket.code} · {ticket.title}",
                 ticket,
-                roles=await self._roles([ROLE_OPERATIONS, ROLE_ADMIN, *CREW_ROLES]),
+                roles=await self._roles([ROLE_ADMIN, *CREW_ROLES]),
                 users=[ticket.assigned_user_id],
             )
 
@@ -224,7 +223,7 @@ class NotificationService(ProjectService[Notification]):
             "Cierre bloqueado por permiso INAC",
             f"{operation.code} no puede cerrarse: {codes} sin resolver",
             operation,
-            roles=await self._roles([ROLE_OPERATIONS]),
+            roles=await self._roles([ROLE_PILOT, ROLE_COPILOT]),
             independent=True,
         )
 

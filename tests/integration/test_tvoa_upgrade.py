@@ -53,6 +53,12 @@ async def revert_to_before_the_change(conn) -> None:
     """The database as it was before: one signature of Operaciones, ASEC steps in Operaciones."""
     await conn.execute("DELETE FROM ticket_type_step WHERE code = ANY($1)", SIGNING)
     ops = await conn.fetchval("SELECT id FROM role WHERE code = 'operations'")
+    if ops is None:
+        ops = await conn.fetchval(
+            "INSERT INTO role (id, code, name, is_system, is_active, has_all_permissions) "
+            "VALUES (gen_random_uuid(), 'operations', 'Gerencia de Operaciones', false, true, false) "
+            "RETURNING id"
+        )
     type_id = await conn.fetchval("SELECT id FROM ticket_type WHERE code = 'operation'")
     await conn.execute(
         "INSERT INTO ticket_type_step (id, type_id, code, name, role_id, required, "

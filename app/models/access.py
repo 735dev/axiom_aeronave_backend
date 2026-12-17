@@ -133,7 +133,8 @@ class AppUser(IdMixin, TimestampMixin, Base):
     aircraft_id: Mapped[str | None] = mapped_column(String(60))
     location: Mapped[str | None] = mapped_column(String(60))
     avatar_url: Mapped[str | None] = mapped_column(Text)
-    # Data URL of the signature image. Deferred: it is only read by the signature endpoints.
+    # Pointer `bb:{document_id}` of the signature archived in Blackbox, or a legacy data URL.
+    # Deferred: it is only read by the signature endpoints. The image bytes are not stored here.
     signature_url: Mapped[str | None] = deferred(mapped_column(Text))
     signature_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

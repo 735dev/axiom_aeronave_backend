@@ -4,7 +4,7 @@ import uuid
 
 from tests.e2e.closing_support import me
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import make_operation, patch
+from tests.e2e.tickets_support import FUTURE_DAY, make_operation, next_departure, patch
 
 ROLE_SCOPED = {"limit": 100, "open": "true"}
 
@@ -35,10 +35,10 @@ async def op_for(admin, title: str | None = None, **body):
             "type_code": "operation",
             "title": title or f"Misión {token()}",
             "payload": {
-                "date": "2026-08-19",
+                "date": FUTURE_DAY,
                 "origin": "SVMI",
                 "destination": "PZO",
-                "departure_time": "08:00",
+                "departure_time": next_departure(),
                 "aircraft": "YV2323",
             },
             **body,
@@ -54,10 +54,10 @@ class TestRoleAssignment:
         op = await op_for(admin, assigned_role_id=role)
         assert op["id"] in ids(await mine(pilot, op["title"]))
 
-    async def test_what_is_assigned_to_another_role_is_not(self, admin, pilot, maintenance, ops):
+    async def test_what_is_assigned_to_another_role_is_not(self, admin, pilot, maintenance, ground):
         op = await op_for(admin, assigned_role_id=(await me(pilot))["role_id"])
         assert op["id"] not in ids(await mine(maintenance, op["title"]))
-        assert op["id"] not in ids(await mine(ops, op["title"]))
+        assert op["id"] not in ids(await mine(ground, op["title"]))
 
     async def test_child_work_of_my_role_is_mine(self, admin, maintenance):
         op = await make_operation(admin)
@@ -130,10 +130,10 @@ class TestOnePersonAssignment:
                 "title": "x",
                 "assigned_user_id": str(uuid.uuid4()),
                 "payload": {
-                    "date": "2026-08-19",
+                    "date": FUTURE_DAY,
                     "origin": "SVMI",
                     "destination": "PZO",
-                    "departure_time": "08:00",
+                    "departure_time": next_departure(),
                     "aircraft": "YV2323",
                 },
             },

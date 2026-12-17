@@ -158,6 +158,8 @@ class FakeBlackbox:
         return credential
 
     def _route(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "storage.fake.invalid":
+            return self._serve_stored(request)
         path = request.url.path
         if not path.startswith(BASE):
             return httpx.Response(404, json={"detail": "Not Found"})
@@ -270,6 +272,22 @@ class FakeBlackbox:
             for d in newest
         ]
         return httpx.Response(200, json={"data": data, "message": "Documentos del cliente"})
+
+    def _serve_stored(self, request: httpx.Request) -> httpx.Response:
+        """The presigned URL. It is not the Maestro API, so it does not ask for the token."""
+        if request.method != "GET":
+            return httpx.Response(405, json={"detail": "Method Not Allowed"})
+        doc_id = request.url.path.strip("/")
+        doc = next((item for item in self.docs if item.id == doc_id), None)
+        if doc is None:
+            return _err(404, "no_encontrado", "Documento no encontrado")
+        media = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".pdf": "application/pdf",
+        }.get(PurePath(doc.filename).suffix.lower(), "application/octet-stream")
+        return httpx.Response(200, content=doc.content, headers={"content-type": media})
 
     def _delete(self, doc_id: str, cred: Credential) -> httpx.Response:
         try:

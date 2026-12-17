@@ -36,7 +36,22 @@ class PassengerMatch:
     full_name: str
     nationality: str | None
     passport: dict[str, UUID] | None = None
+    documents: list[dict[str, str]] = field(default_factory=list)
     operations: list[PassengerOperation] = field(default_factory=list)
+
+
+def _stored_documents(passenger: TicketPassenger) -> list[dict[str, str]]:
+    """Shown when the row was saved before documents were a list."""
+    found: list[dict[str, str]] = []
+    if passenger.document:
+        found.append({"kind": "cedula", "number": passenger.document})
+    if passenger.passport_number:
+        found.append({"kind": "passport", "number": passenger.passport_number})
+    if passenger.birth_record:
+        found.append({"kind": "birth_record", "number": passenger.birth_record})
+    if passenger.notarized_permit:
+        found.append({"kind": "notarized_permit", "number": passenger.notarized_permit})
+    return found
 
 
 def _route(payload: dict[str, Any]) -> str:
@@ -96,7 +111,7 @@ class TicketPassengerRepository(TicketRepository):
             AuditAction.UPDATE,
             ticket,
             f"Actualizó el manifiesto de {ticket.code}",
-            [{"field": "passengers", "label": "Pasajeros", "from": before, "to": len(created)}],
+            [{"field": "passengers", "label": "Personas", "from": before, "to": len(created)}],
         )
         return await self.manifest(ticket.id)
 
@@ -149,7 +164,10 @@ class TicketPassengerRepository(TicketRepository):
             if entry is None:
                 # Most recent operation first: it fixes the person's current name.
                 entry = PassengerMatch(
-                    passenger.document, passenger.full_name, passenger.nationality
+                    passenger.document,
+                    passenger.full_name,
+                    passenger.nationality,
+                    documents=list(passenger.documents or []) or _stored_documents(passenger),
                 )
                 people_by_key[passenger.document_key] = entry
             if entry.passport is None and passenger.passport_ref:
@@ -195,7 +213,7 @@ class TicketPassengerRepository(TicketRepository):
             update(TicketPassenger)
             .where(TicketPassenger.ticket_id.in_(expired), TicketPassenger.anonymized_at.is_(None))
             .values(
-                full_name="Pasajero anonimizado",
+                full_name="Persona anonimizada",
                 document=func.concat("ANON-", token),
                 nationality=None,
                 birth_date=None,
@@ -208,7 +226,12 @@ class TicketPassengerRepository(TicketRepository):
                 has_disability=False,
                 needs_wheelchair=False,
                 has_minor_permit=False,
-                name_key="pasajero anonimizado",
+                birth_record=None,
+                documents=[],
+                travels_with_parents=None,
+                notarized_permit=None,
+                disability_note=None,
+                name_key="persona anonimizada",
                 document_key=func.concat("ANON-", token),
                 anonymized_at=now,
             )
@@ -231,7 +254,7 @@ class TicketPassengerRepository(TicketRepository):
                     entity_id="retention",
                     entity_label="Retención de datos personales",
                     summary=(
-                        f"Anonimizó {people} pasajero(s) y retiró {files} pasaporte(s) de "
+                        f"Anonimizó {people} persona(s) y retiró {files} pasaporte(s) de "
                         f"operaciones cerradas anteriores a {cutoff:%Y-%m-%d}"
                     ),
                     changes=[
@@ -241,7 +264,7 @@ class TicketPassengerRepository(TicketRepository):
                             "from": None,
                             "to": retention_days,
                         },
-                        {"field": "passengers", "label": "Pasajeros", "from": None, "to": people},
+                        {"field": "passengers", "label": "Personas", "from": None, "to": people},
                         {"field": "passports", "label": "Pasaportes", "from": None, "to": files},
                     ],
                 )

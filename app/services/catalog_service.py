@@ -9,7 +9,7 @@ from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 
 from app.config.catalogs import CATALOG_DEFINITIONS, CATALOG_ITEM_CODE_MAX, CATALOG_KEYS
 from app.utils.daily_rates import DAILY_RATES_CATALOG, normalize_daily_rate
-from app.config.notifications import ROLE_EXECUTIVE, ROLE_OPERATIONS, NotificationKind
+from app.config.notifications import ROLE_COPILOT, ROLE_EXECUTIVE, ROLE_PILOT, NotificationKind
 from app.utils.crew_link import bind_fixed_crew
 from app.utils.model_link import resolve_aircraft_extra
 from app.exceptions.admin import AdminError
@@ -198,6 +198,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
                 "name": name,
                 "extra": extra,
                 "control": self._control(catalog, data.get("control")),
+                "runway_length_m": self._runway_length(catalog, data.get("runway_length_m")),
                 "is_system": False,
                 "is_active": True,
                 "sort_order": (
@@ -250,13 +251,22 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             raise AdminError("protected", "Ese registro es del sistema y no puede desactivarse.")
         raw_code = payload.pop("code", None)
         allowed = {
-            k: v for k, v in payload.items() if k in ("name", "extra", "is_active", "control")
+            k: v
+            for k, v in payload.items()
+            if k in ("name", "extra", "is_active", "control", "runway_length_m")
         }
         new_code = await self._accept_code(item, raw_code, allowed.get("name"))
         if new_code:
             allowed["code"] = new_code
         if "control" in allowed:
             allowed["control"] = self._control(item.catalog, allowed.get("control"))
+        if "runway_length_m" in allowed:
+            if item.catalog != "airports":
+                allowed.pop("runway_length_m")
+            else:
+                allowed["runway_length_m"] = self._runway_length(
+                    item.catalog, allowed.get("runway_length_m")
+                )
         if item.catalog == DAILY_RATES_CATALOG and "extra" in allowed:
             _code, name, extra, _order = normalize_daily_rate(item.code, allowed.get("extra"))
             allowed["name"] = name
@@ -341,6 +351,18 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             raise AdminError("validation", "Ese modelo no está en el catálogo.", field="extra")
         return code
 
+    def _runway_length(self, catalog: str, value: object) -> int | None:
+        """Metres of the longest runway. Only an airport stores it, and it may be empty."""
+        if catalog != "airports" or value is None or value == "":
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 30000:
+            raise AdminError(
+                "validation",
+                "La longitud de pista se indica en metros, entre 1 y 30000.",
+                field="runway_length_m",
+            )
+        return value
+
     def _control(self, catalog: str, value: object) -> str | None:
         if catalog != "airports":
             return None
@@ -356,7 +378,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         return text
 
     async def _aircraft_returned(self, tail: str, before: str | None, after: str | None) -> None:
-        """Tell operations and general management when a tail comes back to service.
+        """Tell the flight crew and general management when a tail comes back to service.
 
         A first load, or a sheet that was already operational, does not notify.
         A non-operational aircraft can still be assigned to an operation.
@@ -372,7 +394,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             NotificationKind.AIRCRAFT_AVAILABLE,
             "Aeronave disponible",
             f"{tail} volvió a estar operativa.",
-            roles=await service._roles([ROLE_EXECUTIVE, ROLE_OPERATIONS]),
+            roles=await service._roles([ROLE_EXECUTIVE, ROLE_PILOT, ROLE_COPILOT]),
         )
 
     async def delete(self, id) -> bool:  # noqa: A002

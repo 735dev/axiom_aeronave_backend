@@ -212,7 +212,6 @@ class TestInac:
                 date="2026-12-22",
                 departure_time="06:20",
                 inac_permit=True,
-                inac_permit_number="INAC-24",
             ),
         )
         assert allowed.status_code == 201, allowed.text

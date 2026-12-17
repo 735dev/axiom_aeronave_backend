@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import uuid
 from dataclasses import dataclass
@@ -202,3 +203,44 @@ class BlackboxClient:
         except ValueError:
             raise BlackboxNotFoundError(404, NO_ENCONTRADO, "Documento no encontrado") from None
         await self._request("DELETE", f"{DOCUMENTS_PATH}{safe_id}/")
+
+    async def download_presigned(self, url: str) -> bytes:
+        """GET a short-lived file URL. The Maestro token is not sent: the link is already signed,
+        and a redirect must not carry it to another host."""
+        if not _presigned_url_allowed(url):
+            raise BlackboxError(None, RESPUESTA_INVALIDA, "Enlace de descarga inválido")
+        try:
+            response = await self._http.get(url, timeout=httpx.Timeout(self._timeout))
+        except httpx.TimeoutException as exc:
+            logger.warning("Blackbox GET archivo: timeout (%s)", type(exc).__name__)
+            raise BlackboxNetworkError(TIMEOUT, "Tiempo de espera agotado") from None
+        except httpx.HTTPError as exc:
+            logger.warning("Blackbox GET archivo: fallo de red (%s)", type(exc).__name__)
+            raise BlackboxNetworkError(RED, "No se pudo conectar con Blackbox") from None
+        if 300 <= response.status_code < 400:
+            raise BlackboxError(
+                response.status_code, RESPUESTA_INVALIDA, "Redirección de descarga rechazada"
+            )
+        if not response.is_success:
+            error = from_response(response.status_code, response.content, secrets=(self._token,))
+            logger.warning("Blackbox GET archivo: HTTP %s [%s]", error.status, error.codigo)
+            raise error
+        if not response.content:
+            raise BlackboxError(
+                response.status_code, RESPUESTA_INVALIDA, "El archivo descargado está vacío"
+            )
+        return response.content
+
+
+def _presigned_url_allowed(url: str) -> bool:
+    parts = urlsplit(url or "")
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host or parts.username or parts.password:
+        return False
+    if host in _LOCAL_HOSTS or host == "metadata.google.internal":
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return address.is_global

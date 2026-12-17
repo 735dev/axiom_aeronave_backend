@@ -30,7 +30,7 @@ make migrate-create m="..."     # SOLO autogenerate, nunca migracion a mano
 make migrate-check              # alembic check: modelos == migraciones
 ```
 
-Usuarios demo (`demo1234`): `super@`, `operaciones@`, `piloto@`, `mantenimiento@`, `tierra@`,
+Usuarios demo (`demo1234`): `super@`, `piloto@`, `mantenimiento@`, `tierra@`,
 `admin@transvalor.com`.
 
 ## Capas (reglas duras)

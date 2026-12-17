@@ -174,7 +174,7 @@ class AttachmentService(ProjectService[TicketAttachment]):
         """
         await self.throttle("upload")
         key = self._checked_key(idempotency_key)
-        ticket = await self.tickets.open_for_change(id, "adjuntar un archivo a")
+        ticket = await self.tickets.open_for_share(id, "adjuntar un archivo a")
         info = inspect_upload(raw_name, content)
         field = self._file_field(ticket.type, field_key)
         actor = self.principal
@@ -205,7 +205,7 @@ class AttachmentService(ProjectService[TicketAttachment]):
             raise
 
         try:
-            ticket = await self.tickets.open_for_change(
+            ticket = await self.tickets.open_for_share(
                 ticket_id, "adjuntar un archivo a", fresh=True
             )
         except Exception:

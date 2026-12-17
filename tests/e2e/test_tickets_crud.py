@@ -21,7 +21,7 @@ class TestCreateOperation:
     async def test_creates_with_initial_status_and_default_role(self, admin):
         op = await make_operation(admin)
         assert op["status_code"] == "planned" and op["type_is_root"] is True
-        assert op["assigned_role_name"] == "Gerencia de Operaciones"
+        assert op["assigned_role_name"] == "Piloto"
         assert op["status_is_final"] is False and op["closed_at"] is None
 
     async def test_stamps_creator_from_the_token(self, admin):
@@ -78,8 +78,8 @@ class TestCreateOperation:
         assert ("airport", "SVMI") in kinds and ("airport", "PZO") in kinds
 
     async def test_accounting_date_comes_from_the_payload(self, admin):
-        op = await make_operation(admin, date="2026-03-04")
-        assert op["accounting_date"] == "2026-03-04"
+        op = await make_operation(admin, date="2027-03-04")
+        assert op["accounting_date"] == "2027-03-04"
 
     async def test_unknown_type_is_rejected(self, admin):
         r = await admin.post(TICKETS, json={"type_code": "ghost", "payload": {}})
@@ -383,16 +383,16 @@ class TestRetrieveAndList:
         assert miss == []
 
     async def test_filter_by_date_range(self, admin):
-        op = await make_operation(admin, date="2025-02-10")
+        op = await make_operation(admin, date="2035-02-10")
         hit = (
             await admin.get(
-                f"{TICKETS}?from=2025-02-10&to=2025-02-10&type_code=operation&limit=100"
+                f"{TICKETS}?from=2035-02-10&to=2035-02-10&type_code=operation&limit=100"
             )
         ).json()["data"]
         assert op["id"] in {t["id"] for t in hit}
         miss = (
             await admin.get(
-                f"{TICKETS}?from=2025-02-11&to=2025-02-12&type_code=operation&limit=100"
+                f"{TICKETS}?from=2035-02-11&to=2035-02-12&type_code=operation&limit=100"
             )
         ).json()["data"]
         assert op["id"] not in {t["id"] for t in miss}

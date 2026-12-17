@@ -21,6 +21,7 @@ class TicketError(AppDomainError):
         "conflict": status.HTTP_409_CONFLICT,
         "protected": status.HTTP_422_UNPROCESSABLE_ENTITY,
         "in_use": status.HTTP_422_UNPROCESSABLE_ENTITY,
+        "storage": status.HTTP_503_SERVICE_UNAVAILABLE,
     }
 
     def __init__(

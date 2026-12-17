@@ -164,7 +164,10 @@ class TestOperationsNoLongerSigns:
     async def test_operaciones_keeps_planning_and_loses_the_closing_signature(self, ops):
         operation = await type_by_code(ops, "operation")
         owners = {s["code"]: s["role_name"] for s in operation["steps"]}
-        assert owners["planning"] == "Gerencia de Operaciones"
+        assert owners["planning"] == "Piloto"
+        assert "Piloto" not in {
+            s["role_name"] for s in operation["steps"] if s["requires_signature"] and s["code"] != "sign_captain"
+        }
         assert "Gerencia de Operaciones" not in {
             s["role_name"] for s in operation["steps"] if s["requires_signature"]
         }

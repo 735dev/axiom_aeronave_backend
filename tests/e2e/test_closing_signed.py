@@ -110,10 +110,10 @@ class TestEachSignatureBelongsToItsRole:
             d["step_code"].startswith("sign_") for d in (await get_ticket(ops, op))["decisions"]
         )
 
-    async def test_decide_any_does_not_open_a_signature(self, ops, general):
+    async def test_decide_any_does_not_open_a_signature(self, ops, general, ground):
         # Una firma es del rol. tickets.decide_any no la abre.
         op = await make_operation(ops)
-        assert (await decide(ops, op, "sign_captain")).status_code == 403
+        assert (await decide(ground, op, "sign_captain")).status_code == 403
         assert (await decide(general, op, "sign_captain")).status_code == 403
 
     async def test_the_superuser_cannot_sign_in_place_of_a_role(self, ops, admin):
@@ -137,8 +137,8 @@ class TestEachSignatureBelongsToItsRole:
         op = await make_operation(ops)
         await set_signature(general)
         assert (await decide(general, op, "sign_general")).status_code == 201
-        # Signing opens no editing: the same account cannot change the operation.
-        assert (await patch(general, op, title="otro")).status_code == 403
+        # La firma no es lo que abre la edición: Gerencia General ya corrige el ticket.
+        assert (await patch(general, op, title="otro")).status_code == 200
 
     async def test_a_role_without_view_of_the_type_cannot_sign(self, ops, new_account):
         api, _, _ = await new_account(["tickets.sign"])

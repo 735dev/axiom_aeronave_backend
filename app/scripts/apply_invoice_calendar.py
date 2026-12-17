@@ -24,12 +24,12 @@ from app.utils.seed_loader import load_seeds
 logger = logging.getLogger(__name__)
 
 CONDITION_HELP = (
-    "Ida y vuelta, solo dejar y solo buscar no van juntos. "
-    "Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
+    "Ida y vuelta, solo dejar y solo buscar no van juntos. Ida y vuelta es el mismo cliente. "
+    "La vuelta elige de qué aeropuerto sale, con otra fecha y hora, hacia otro aeropuerto. "
+    "Pernocta pide desde cuándo y hasta cuándo queda el avión. Entre la llegada y ese inicio "
+    "el avión puede hacer otro vuelo, salvo que el cliente exija exclusividad. Escala se puede sumar."
 )
-RETURN_HELP = (
-    "Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición."
-)
+RETURN_HELP = "Fecha y hora de la vuelta. El aeropuerto se elige en Sale de."
 
 GRANTS = {
     "operations": ("invoices.view", "calendar.view", "calendar.manage"),

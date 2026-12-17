@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from fastapi_restful.cbv import cbv
 from pydantic import BaseModel
 
@@ -31,8 +32,16 @@ class PersonView(BaseModel):
             document=person.document,
             passport_number=person.passport_number,
             passport_expires_on=person.passport_expires_on,
+            birth_record=person.birth_record,
+            documents=list(person.documents or []),
+            travels_with_parents=person.travels_with_parents,
+            notarized_permit=person.notarized_permit,
+            has_disability=person.has_disability,
+            disability_note=person.disability_note,
+            flight_status=person.flight_status,
             is_active=person.is_active,
             created_at=person.created_at,
+            client_code=person.client.code if person.client else "",
         )
 
 
@@ -70,3 +79,26 @@ class PersonController(ContractController):
     @router.patch("/{id}/", response_model=PersonRead, summary="Update a person")
     async def update(self, id: UUID, data: PersonUpdate):
         return await super().update(id, data)
+
+    @router.post("/{id}/files/", response_model=PersonRead, summary="Attach a document file")
+    async def upload_file(
+        self,
+        id: UUID,
+        kind: str = Form(max_length=40),
+        file: UploadFile = File(...),
+    ):
+        content = await file.read(8 * 1024 * 1024 + 1)
+        person = await self.service.attach_file(id, kind, file.filename, content)
+        return self.format_response(person)
+
+    @router.get("/{id}/files/{stored}/", summary="Download a document file")
+    async def download_file(self, id: UUID, stored: str):
+        from app.utils.person_files import person_file_path
+
+        person = await self.service.repository.get_scoped(id)
+        if person is None:
+            from fastapi_basekit.exceptions.api_exceptions import NotFoundException
+
+            raise NotFoundException(message="Person no encontrado")
+        path = person_file_path(person.id, stored)
+        return FileResponse(path, filename=path.name)

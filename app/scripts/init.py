@@ -1,9 +1,10 @@
 """Idempotent seed: `python -m app.scripts.init`.
 
 Loads app/fixtures/seeds.json in contract order (modules, permissions, roles, users,
-catalogs) and then runs the registered hooks. Existing rows are left alone, except the
-operational catalogs (fleet, sheets, airports, FBO and fuel brokers): those are inserted
-or brought up to the seed on every run, so a database created earlier still receives them.
+catalogs) and then runs the registered hooks. Existing rows are left alone, except
+permission names and descriptions (they follow the seed) and the operational catalogs
+(fleet, sheets, airports, FBO and fuel brokers): those are inserted or brought up to
+the seed on every run, so a database created earlier still receives them.
 What an administrator changed in the other catalogs survives. Two more things are
 re-synchronised: the superuser role, which must always hold the whole permission catalog,
 and `sees_full_ticket` when the seed names it. Roles created before that flag existed
@@ -57,10 +58,12 @@ def catalog_needs_refresh(catalog: str, current: Any, item: dict) -> bool:
     if catalog not in REFRESHED_CATALOGS:
         return False
     extra = item.get("extra") or None
+    runway = item.get("runway_length_m") if catalog == "airports" else None
     return (
         current.name != item["name"]
         or (current.extra or None) != extra
         or current.sort_order != item.get("sort_order", 0)
+        or (catalog == "airports" and current.runway_length_m != runway)
         or not current.is_active
     )
 
@@ -117,7 +120,15 @@ async def _seed_permissions(session: AsyncSession, data: SeedData, report: SeedR
     modules = ModuleRepository(session)
     permissions = PermissionRepository(session)
     for item in data.permissions:
-        if await permissions.get_by_code(item["code"]):
+        existing = await permissions.get_by_code(item["code"])
+        if existing is not None:
+            # A renamed label must reach a database that already has the code.
+            name = item["name"]
+            description = item.get("description")
+            if existing.name != name or existing.description != description:
+                existing.name = name
+                existing.description = description
+                report.add("permissions_updated")
             continue
         module = await modules.get_by_code(item["module_code"])
         if module is None:
@@ -261,6 +272,7 @@ async def _seed_catalogs(session: AsyncSession, data: SeedData, report: SeedRepo
                         "code": item["code"],
                         "name": item["name"],
                         "extra": item.get("extra"),
+                        "runway_length_m": item.get("runway_length_m"),
                         "is_system": item.get("is_system", False),
                         "is_active": True,
                         "sort_order": item.get("sort_order", 0),
@@ -270,15 +282,15 @@ async def _seed_catalogs(session: AsyncSession, data: SeedData, report: SeedRepo
                 continue
             if not catalog_needs_refresh(key, current, item):
                 continue
-            await catalogs.update(
-                current.id,
-                {
-                    "name": item["name"],
-                    "extra": item.get("extra"),
-                    "sort_order": item.get("sort_order", 0),
-                    "is_active": True,
-                },
-            )
+            refreshed = {
+                "name": item["name"],
+                "extra": item.get("extra"),
+                "sort_order": item.get("sort_order", 0),
+                "is_active": True,
+            }
+            if key == "airports":
+                refreshed["runway_length_m"] = item.get("runway_length_m")
+            await catalogs.update(current.id, refreshed)
             report.add("catalog_items_updated")
 
 

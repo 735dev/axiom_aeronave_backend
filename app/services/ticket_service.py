@@ -6,7 +6,7 @@ closing requirements). Persistence is the repository's; the controller only adap
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from collections.abc import Mapping
 from typing import Any
@@ -14,7 +14,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
-from sqlalchemy import delete, select
+from sqlalchemy import func, select
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.config.settings import get_settings
@@ -45,8 +45,10 @@ from app.config.tickets import (
     RuleAction,
 )
 from app.exceptions.tickets import TicketError
+from app.services.signature_store import STORAGE_DOWN, SignatureArchiveError, read_for_seal
 from app.integrations.receipt_reader import ReadHints
 from app.models.access import AppUser, Role
+from app.models.attachment import TicketAttachment
 from app.models.passenger import TicketPassenger
 from app.models.calendar_event import CalendarEvent, CalendarEventAssignee
 from app.models.ticket import Ticket, TicketExtraction, TicketType, TicketTypeStatus
@@ -69,31 +71,43 @@ from app.utils import numbering
 from app.utils.aircraft_coherence import AircraftKeys, aircraft_coherence_errors
 from app.utils.aircraft_link import align_aircraft_link, copy_regime
 from app.utils.parent_facts import inherit_parent_facts
-from app.utils.crew_link import ROLE_COPILOT, ROLE_PILOT, fill_sheet_people
+from app.utils.crew_link import ROLE_COPILOT, ROLE_PILOT, fill_sheet_people, shares_operational_step
 from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
 from app.utils.fixed_expenses import concepts_to_register, fixed_price
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.headcount import stamp_headcount
-from app.utils.passenger_mode import (
-    MODE_COUNTS,
-    MODE_PEOPLE,
-    clear_people_counts,
-    flight_day,
-    write_people_counts,
-)
+from app.utils.passenger_mode import MODE_PEOPLE, flight_day, write_people_counts
 from app.utils.capacity import seat_limit, seat_message
 from app.config.runway import blocked_airport, runway_message
-from app.utils.airport_control import permit_problem, uncontrolled_points
-from app.utils.operation_scope import route_points, scope_for
+from app.utils.operation_rules import (
+    ANIMAL_PERMIT_FIELD,
+    INAC_ATTACHMENT_FIELD,
+    INAC_CHILD_FIELD,
+    INAC_CHILD_TYPE,
+    apply_uncontrolled_hit,
+    caracas_today,
+    document_problem,
+    operation_points,
+    past_operation_date,
+    regime_service_problem,
+    return_airport_problem,
+    route_is_uncontrolled,
+)
+from app.utils.operation_scope import scope_for
 from app.repositories.passenger import TicketPassengerRepository
 from app.utils.person_identity import person_document_key
+from app.utils.dates import business_zone
 from app.utils.reservation import (
+    aircraft_spans,
     occupation,
     occupied_message,
     overlaps,
     passenger_busy_message,
+    spans_overlap,
 )
+from app.utils.service_rules import service_problem
 from app.utils.route_order import flight_bounds, flight_notes, flight_title, route_order_problem
+from app.utils.actt import stamp_actt
 from app.utils.quick_log import flight_time_problem
 from app.utils.report_progress import status_for_rules
 from app.utils.review_gate import corrections as reading_corrections
@@ -107,7 +121,7 @@ from app.utils.rules_engine import (
     route_of,
 )
 from app.utils.principal import Principal
-from app.utils.ticket_access import can_create, can_edit
+from app.utils.ticket_access import can_correct, can_create, can_edit, can_status
 from app.utils.ticket_payload import (
     STEP_GRANT_PREFIX,
     PayloadResult,
@@ -139,10 +153,13 @@ def _busy_window(
 
 
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
+NO_STATUS_MESSAGE = "No tienes permiso para cambiar el estado de este tipo de registro."
 SEAL_MESSAGE = (
     "El cierre de la operación lo registra Administración, "
     "cuando el trabajo y las firmas están listos."
 )
+
+
 def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
     """A higher permission may fill another role's step, including a field locked to that role.
 
@@ -161,16 +178,38 @@ def held_for_step_write(held: frozenset[str], fields: Any) -> frozenset[str]:
     return held | frozenset(extra) if extra else held
 
 
+def fields_open_to(held: frozenset[str], fields: Any, *, unrestricted: bool) -> frozenset[str]:
+    """Permissions used to judge a payload write.
+
+    tickets.correct may change any component. It does not hand the caller another role's step:
+    that path stays in decide(). Loose fields and step fields are both writable here.
+    """
+    base = held_for_step_write(held, fields)
+    if not unrestricted:
+        return base
+    extra = {
+        str(field.edit_permission)
+        for field in fields
+        if getattr(field, "edit_permission", None)
+    }
+    return base | frozenset(extra) if extra else base
+
+
 def _may_record_step(step: Any, principal: Principal) -> bool:
-    """The step's role, or an editor who may decide for another role.
+    """The step's role, the other flight-crew seat, or an editor who may decide for another role.
 
     Ground support stays with that role at every base. A signature stays with its role.
-    Decide-any without edit rights does not take another cargo's step: Gerencia General
-    opens the flight and does not fill Operaciones.
+    Captain and copilot share the operational steps: there is no separate operations desk.
+    Decide-any without edit rights does not take another cargo's step. Gerencia General
+    opens the flight and does not fill the crew's steps.
     """
     if step.requires_signature:
         return step.role_id is None or step.role_id == principal.role_id
     if step.role_id is None or step.role_id == principal.role_id:
+        return True
+    if shares_operational_step(
+        principal.role_code, getattr(step, "role_code", None), signature=False
+    ):
         return True
     return PERM_DECIDE_ANY in principal.permissions and PERM_EDIT in principal.permissions
 
@@ -319,12 +358,17 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             raise TicketError("forbidden", NO_EDIT_MESSAGE)
 
     def _may_write(self, ticket_type: TicketType, body: dict[str, Any]) -> bool:
-        """Edit rights, the client-request correction, or the higher permission on the payload.
+        """Edit rights, a correction, the client-request revision, or decide-any on the payload.
 
+        tickets.correct changes the status or any component. It does not register a step.
         tickets.decide_any accepts another role's step. It may save that step's answers
         and a comment. It does not retitle, reassign or move the status.
         """
-        if can_edit(self.held, ticket_type.code) or self._may_revise_request(ticket_type, body):
+        if can_correct(self.held, ticket_type.code) or can_edit(self.held, ticket_type.code):
+            return True
+        if can_status(self.held, ticket_type.code) and set(body).issubset({"status_code", "comment"}):
+            return True
+        if self._may_revise_request(ticket_type, body):
             return True
         return PERM_DECIDE_ANY in self.held and set(body).issubset({"payload", "comment"})
 
@@ -439,6 +483,18 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             "destination_time",
             "return_date",
             "return_time",
+            "return_arrival_date",
+            "return_arrival_time",
+            "return_origin",
+            "return_destination",
+            "overnight_date",
+            "overnight_from",
+            "overnight_from_time",
+            "overnight_until",
+            "overnight_until_time",
+            "exclusive_hold",
+            "service_type",
+            "regime",
         }
         if ticket_type.code == OPERATION_TYPE_CODE and (creating or route_keys & result.changed):
             ordered = route_order_problem(result.payload)
@@ -453,6 +509,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         problem = flight_time_problem(result.payload)
         if problem:
             raise TicketError("validation", problem, field=ARRIVAL_KEY)
+        stamp_actt(result.payload)
         return result
 
     # ------------------------------------------------------------------ derived values
@@ -513,13 +570,20 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if field is None or not field.read_only:
             return
         extras = await self.catalog.active_extras(AIRPORTS_CATALOG)
-        payload["scope"] = scope_for(route_points(payload), extras)
+        payload["scope"] = scope_for(operation_points(payload), extras)
 
     async def _guard_route(self, ticket_type: TicketType, payload: dict[str, Any]) -> None:
-        """Runway limits and the INAC permit. A missing hour is not a reservation."""
+        """Date, regime, return airport and runway. An uncontrolled field only warns."""
         if ticket_type.code != OPERATION_TYPE_CODE:
             return
-        points = route_points(payload)
+        for problem in (
+            past_operation_date(payload, caracas_today()),
+            regime_service_problem(payload, await self.catalog.active_extras("service_types")),
+            return_airport_problem(payload),
+        ):
+            if problem:
+                raise TicketError("validation", problem[1], field=problem[0])
+        points = operation_points(payload)
         aircraft = payload.get("aircraft")
         tail = aircraft.strip().upper() if isinstance(aircraft, str) else None
         model = payload.get("aircraft_model")
@@ -529,34 +593,20 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             raise TicketError(
                 "validation", runway_message(tail, blocked, model_code), field="origin"
             )
-        controls = await self.catalog.active_controls(AIRPORTS_CATALOG)
-        problem = permit_problem(payload, uncontrolled_points(points, controls))
-        if problem:
-            raise TicketError("validation", problem, field="inac_permit")
 
     async def _exclusive_people(self, ticket: Ticket, payload: dict[str, Any]) -> None:
-        """Counts erase the list. The list replaces the counts. An unset mode leaves both."""
-        mode = payload.get("passenger_mode")
-        if mode == MODE_COUNTS:
-            await self.repository.session.execute(
-                delete(TicketPassenger).where(TicketPassenger.ticket_id == ticket.id)
-            )
-            return
-        if mode != MODE_PEOPLE:
-            return
+        """The named list is who flies. Saving the form does not erase it or cap it."""
         births = list(
             (
                 await self.repository.session.execute(
-                    select(TicketPassenger.birth_date).where(
-                        TicketPassenger.ticket_id == ticket.id
-                    )
+                    select(TicketPassenger.birth_date).where(TicketPassenger.ticket_id == ticket.id)
                 )
             ).scalars()
         )
-        if births:
-            write_people_counts(payload, list(births), flight_day(payload))
-        else:
-            clear_people_counts(payload)
+        if not births:
+            return
+        payload["passenger_mode"] = MODE_PEOPLE
+        write_people_counts(payload, list(births), flight_day(payload))
 
     async def _guard_seats(self, ticket_type: TicketType, payload: dict[str, Any]) -> None:
         """The age-group total cannot pass the passenger seats on the sheet."""
@@ -571,9 +621,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         limit = seat_limit(sheets.get(tail))
         if limit is None or count <= limit:
             return
-        raise TicketError(
-            "validation", seat_message(tail, count, limit), field="passengers_adults"
-        )
+        raise TicketError("validation", seat_message(tail, count, limit), field="passengers_adults")
 
     async def _named_crew(self, name: Any, role_code: str) -> AppUser | None:
         if not isinstance(name, str) or not name.strip():
@@ -624,9 +672,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 created_by_id=self.principal.user_id,
                 created_by_name=self.principal.full_name,
             )
-            event.assignees = [
-                CalendarEventAssignee(user_id=user.id, user=user) for user in people
-            ]
+            event.assignees = [CalendarEventAssignee(user_id=user.id, user=user) for user in people]
             calendar.add(event)
         else:
             event.title = flight_title(ticket.code, payload)
@@ -635,9 +681,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             event.starts_at = starts
             event.ends_at = ends
             event.notes = flight_notes(payload)
-            event.assignees = [
-                CalendarEventAssignee(user_id=user.id, user=user) for user in people
-            ]
+            event.assignees = [CalendarEventAssignee(user_id=user.id, user=user) for user in people]
         await calendar.flush()
 
     async def availability(
@@ -668,10 +712,20 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         tail = (aircraft or "").strip().upper()
         if tail:
             for item in await self.repository.open_on_tail(tail, exclude_id):
-                window = occupation(item.payload or {})
-                if window is None:
-                    continue
-                windows.append(_busy_window("aircraft", item, window, None, None))
+                for window in aircraft_spans(item.payload or {}):
+                    windows.append(_busy_window("aircraft", item, window, None, None))
+            for start, end, title in await self._grounded(tail):
+                windows.append(
+                    {
+                        "kind": "aircraft",
+                        "code": title,
+                        "aircraft": tail,
+                        "name": None,
+                        "document": None,
+                        "start": start.strftime("%Y-%m-%dT%H:%M:%S"),
+                        "end": end.strftime("%Y-%m-%dT%H:%M:%S"),
+                    }
+                )
         if keys:
             for passenger, ticket in await repo.open_trips(keys, exclude_id):
                 window = occupation(ticket.payload or {})
@@ -697,15 +751,15 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
     ) -> None:
         if ticket_type.code != OPERATION_TYPE_CODE or not aircraft:
             return
-        window = occupation(payload)
-        if window is None:
+        spans = aircraft_spans(payload)
+        if not spans:
             return
         others = await self.repository.open_on_tail(aircraft, exclude_id)
         taken = next(
             (
                 item
                 for item in others
-                if (other := occupation(item.payload or {})) is not None and overlaps(window, other)
+                if spans_overlap(spans, aircraft_spans(item.payload or {}))
             ),
             None,
         )
@@ -715,6 +769,48 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 occupied_message(aircraft, taken.code, taken.payload or {}),
                 field="departure_time",
             )
+        grounded = await self._grounded(aircraft)
+        blocked = next(
+            (
+                title
+                for start, end, title in grounded
+                if any(overlaps(span, (start, end)) for span in spans)
+            ),
+            None,
+        )
+        if blocked is not None:
+            raise TicketError(
+                "validation",
+                f"{aircraft} está indisponible por {blocked}. "
+                "No se puede crear el vuelo en ese horario.",
+                field="departure_time",
+            )
+
+    async def _grounded(self, aircraft: str) -> list[tuple[datetime, datetime, str]]:
+        """Maintenance (or any calendar block) that takes this tail off the line."""
+        rows = (
+            await self.repository.session.execute(
+                select(CalendarEvent).where(
+                    CalendarEvent.blocks_aircraft.is_(True),
+                    func.upper(CalendarEvent.aircraft_code) == aircraft.strip().upper(),
+                )
+            )
+        ).scalars().all()
+        found: list[tuple[datetime, datetime, str]] = []
+        zone = business_zone()
+        for event in rows:
+            start = event.starts_at.astimezone(zone).replace(tzinfo=None)
+            end_at = event.ends_at or (event.starts_at + timedelta(days=1))
+            end = end_at.astimezone(zone).replace(tzinfo=None)
+            if end <= start:
+                end = start + timedelta(minutes=1)
+            found.append((start, end, (event.title or "mantenimiento").strip() or "mantenimiento"))
+        return found
+
+    def _reject_service(self, payload: dict[str, Any], passenger_count: int | None) -> None:
+        problem = service_problem(payload, passenger_count)
+        if problem:
+            raise TicketError("validation", problem[1], field=problem[0])
 
     async def _reject_busy_passengers(
         self,
@@ -1020,7 +1116,16 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             route=route,
             payload=payload,
         )
-        return merge_hits(previous_hits, evaluate(rules, facts))
+        hits, new_hits = merge_hits(previous_hits, evaluate(rules, facts))
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            controls = await self.catalog.active_controls(AIRPORTS_CATALOG)
+            hits, new_hits = apply_uncontrolled_hit(
+                hits,
+                new_hits,
+                previous_hits,
+                route_is_uncontrolled(payload, controls),
+            )
+        return hits, new_hits
 
     async def _record_new_hits(self, ticket: Ticket, new_hits: list[dict[str, Any]]) -> None:
         for hit in new_hits:
@@ -1106,10 +1211,13 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             parent.aircraft_code if parent else None,
         )
         relations = await self._derived_relations(ticket_type, body, aircraft_code, relations)
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            seated = data.get("passengers") or []
+            named = len(seated) if isinstance(seated, list) else 0
+            self._reject_service(body, named)
+            await self._reject_operation_documents(body, None)
         await self._reject_double_booking(ticket_type, body, aircraft_code, None)
-        await self._reject_busy_passengers(
-            ticket_type, body, data.get("passengers") or None, None
-        )
+        await self._reject_busy_passengers(ticket_type, body, data.get("passengers") or None, None)
 
         if ticket_type.is_root and registration:
             number = await self.repository.next_number(numbering.operation_series(registration, yy))
@@ -1272,7 +1380,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         body = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
         ticket = await self._scoped(id, lock=True)
         ticket_type = ticket.type
-        if not self._may_write(ticket_type, body):
+        correcting = can_correct(self.held, ticket_type.code)
+        if not self._may_write(ticket_type, body) and set(body) != {"comment"}:
             raise TicketError("forbidden", NO_EDIT_MESSAGE)
         await self._reject_if_locked(ticket, "modificar")
 
@@ -1291,7 +1400,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
 
         if body.get("payload") is not None:
             payload_after, money_after = await self._apply_payload(
-                ticket, ticket_type, body["payload"], values
+                ticket, ticket_type, body["payload"], values, unrestricted=correcting
             )
 
         if "relations" in body and body["relations"] is not None:
@@ -1332,8 +1441,15 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
 
         target: TicketTypeStatus | None = None
         if body.get("status_code") and body["status_code"] != before_status.code:
+            if not correcting and not can_status(self.held, ticket_type.code):
+                raise TicketError("forbidden", NO_STATUS_MESSAGE)
             target = await self._plan_status(
-                ticket, ticket_type, body["status_code"], hits, money_after
+                ticket,
+                ticket_type,
+                body["status_code"],
+                hits,
+                money_after,
+                unrestricted=correcting,
             )
             values["status_id"] = target.id
             values["closed_at"] = datetime.now(timezone.utc) if target.is_final else None
@@ -1366,6 +1482,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         incoming: dict[str, Any],
         values: dict[str, Any],
         held: frozenset[str] | None = None,
+        unrestricted: bool = False,
     ) -> tuple[dict[str, Any], Money | None]:
         """Validate and merge a payload change into `values`. Returns the new payload and
         the money it resolves to (the frozen one when amount and currency did not move)."""
@@ -1374,12 +1491,14 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             incoming,
             existing=dict(ticket.payload or {}),
             creating=False,
-            held=held if held is not None else held_for_step_write(self.held, ticket_type.fields),
+            held=held
+            if held is not None
+            else fields_open_to(self.held, ticket_type.fields, unrestricted=unrestricted),
         )
         merged = checked.payload
         aircraft = ticket_type.field_by_role(FieldRole.AIRCRAFT.value)
         if aircraft and aircraft.key in checked.changed:
-            if ticket_type.is_root:
+            if ticket_type.is_root and not unrestricted:
                 raise TicketError(
                     "validation",
                     "La matrícula de una operación no se puede cambiar: anúlala y crea otra.",
@@ -1393,6 +1512,9 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if ticket_type.code == OPERATION_TYPE_CODE:
             await self._exclusive_people(ticket, merged)
             await self._guard_seats(ticket_type, merged)
+            if "service_type" in checked.changed or "regime" in checked.changed:
+                manifest = await TicketPassengerRepository(self.repository.session).manifest(ticket.id)
+                self._reject_service(merged, len(manifest))
         values["payload"] = merged
         values.update(_money_columns(money))
         await self._reject_double_booking(
@@ -1402,6 +1524,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             ticket.id,
         )
         await self._reject_busy_passengers(ticket_type, merged, None, ticket.id)
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            await self._reject_operation_documents(merged, ticket.id)
         date_field = ticket_type.field_by_role(FieldRole.ACCOUNTING_DATE.value)
         if date_field and date_field.key in checked.changed:
             created_day = ticket.created_at.astimezone(
@@ -1454,12 +1578,15 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         code: str,
         hits: list[dict[str, Any]],
         money: Money | None,
+        unrestricted: bool = False,
     ) -> TicketTypeStatus:
         target = ticket_type.status_by_code(code)
         if target is None:
             raise TicketError("validation", "Ese estado no existe para este tipo.", "status_code")
         allowed = ticket.status.next_codes
-        if allowed is not None and target.code not in allowed:
+        # A correction may leave the drawn path. Closing a counted status still
+        # runs the circuit: the permission does not skip signatures or the seal.
+        if not unrestricted and allowed is not None and target.code not in allowed:
             raise TicketError(
                 "validation",
                 f"No se puede pasar de «{ticket.status.name}» a «{target.name}».",
@@ -1548,11 +1675,14 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         elif PERM_DECIDE_ANY not in principal.permissions:
             self._require_edit(ticket_type)
         # Only a fulfilled signing step carries the decider's own signature image.
-        signature = (
-            await self.users.get_signature(principal.user_id)
-            if str(body["decision"]) == DecisionValue.DONE.value and step.requires_signature
-            else None
-        )
+        # The profile stores a Blackbox pointer; the decision freezes the bytes read now.
+        signature = None
+        if str(body["decision"]) == DecisionValue.DONE.value and step.requires_signature:
+            stored = await self.users.get_signature(principal.user_id)
+            try:
+                signature = await read_for_seal(principal.user_id, stored)
+            except SignatureArchiveError:
+                raise TicketError("storage", STORAGE_DOWN) from None
         previous, current = await self.repository.upsert_decision(
             ticket,
             step.code,
@@ -1681,11 +1811,62 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         await self._reject_if_locked(ticket, attempt)
         return ticket
 
+    async def open_for_share(self, id, attempt: str, fresh: bool = False) -> Ticket:  # noqa: A002
+        """Lock a ticket so anyone who can see it may attach a file. A closed one is refused."""
+        ticket = await self._scoped(id, lock=True, fresh=fresh)
+        await self._reject_if_locked(ticket, attempt)
+        return ticket
+
     def may_edit_type(self, ticket_type: TicketType) -> bool:
         return can_edit(self.held, ticket_type.code) or can_create(self.held, ticket_type.code)
 
+    async def _permit_file_counts(self, ticket_id: UUID) -> tuple[int, int, bool]:
+        """`(animal permits, INAC attachments, whether a child INAC permit exists)`."""
+        rows = (
+            await self.repository.session.execute(
+                select(TicketAttachment.field_key, func.count())
+                .where(
+                    TicketAttachment.ticket_id == ticket_id,
+                    TicketAttachment.deleted_at.is_(None),
+                )
+                .group_by(TicketAttachment.field_key)
+            )
+        ).all()
+        by_field = {key: int(count) for key, count in rows}
+        children = await self.repository.children_of(ticket_id, INAC_CHILD_TYPE)
+        inac = by_field.get(INAC_ATTACHMENT_FIELD, 0)
+        if children:
+            child_files = (
+                await self.repository.session.execute(
+                    select(func.count())
+                    .select_from(TicketAttachment)
+                    .where(
+                        TicketAttachment.ticket_id.in_([child.id for child in children]),
+                        TicketAttachment.deleted_at.is_(None),
+                        TicketAttachment.field_key == INAC_CHILD_FIELD,
+                    )
+                )
+            ).scalar_one()
+            inac += int(child_files)
+        return by_field.get(ANIMAL_PERMIT_FIELD, 0), inac, bool(children)
+
+    async def _reject_operation_documents(
+        self, payload: dict[str, Any], ticket_id: UUID | None
+    ) -> None:
+        animal = inac = 0
+        child = False
+        if ticket_id is not None:
+            animal, inac, child = await self._permit_file_counts(ticket_id)
+        problem = document_problem(
+            payload, animal_files=animal, inac_files=inac, child_inac=child
+        )
+        if problem:
+            raise TicketError("validation", problem[1], field=problem[0])
+
     async def reevaluate_rules(self, ticket: Ticket) -> None:
         """Re-run the rules after something they read changed (the attachment count)."""
+        if ticket.type.code == OPERATION_TYPE_CODE:
+            await self._reject_operation_documents(dict(ticket.payload or {}), ticket.id)
         parent = await self.repository.get_internal(ticket.parent_id) if ticket.parent_id else None
         hits, new_hits = await self._rule_state(
             ticket.type,

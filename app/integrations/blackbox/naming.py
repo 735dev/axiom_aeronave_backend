@@ -16,6 +16,9 @@ _DOCUMENT_TYPES: dict[tuple[str, str], str] = {
     ("expense", "support"): "comprobante",
     ("technical_report", "photo"): "evidencia_tecnica",
     ("operation", "manifest"): "manifiesto",
+    ("operation", "attachments"): "adjunto",
+    ("operation", "animal_permit"): "permiso_animales",
+    ("operation", "inac_permit_file"): "permiso_inac_adjunto",
     ("inac_permit", "approval"): "permiso_inac",
     ("hangar_incident", "photo"): "evidencia_hangar",
 }

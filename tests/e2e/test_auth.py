@@ -310,7 +310,7 @@ class TestThrottle:
         assert r.status_code == 429
 
     async def test_other_ip_is_not_affected_by_ip_lockout(self, app):
-        assert (await Api(app).login("operaciones@transvalor.com")).status_code == 200
+        assert (await Api(app).login("admin@transvalor.com")).status_code == 200
 
     async def test_invented_account_locks_out_like_a_real_one(self, app):
         email = "invented-account@nowhere.test"

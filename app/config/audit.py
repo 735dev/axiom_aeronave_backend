@@ -49,7 +49,7 @@ ENTITY_SUBJECT = {
     AuditEntity.SESSION: "la sesión",
     AuditEntity.NOTIFICATION: "el aviso",
     AuditEntity.AUDIT: "la bitácora",
-    AuditEntity.PASSENGER: "el pasajero",
+    AuditEntity.PASSENGER: "la persona",
     AuditEntity.CLIENT: "el cliente",
     AuditEntity.PERSON: "la persona",
 }

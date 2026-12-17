@@ -19,6 +19,11 @@ CLASH = "Esa fecha y hora coinciden con otro tramo del vuelo."
 STOP_INCOMPLETE = "La escala {n} necesita fecha y hora, en el orden del vuelo."
 DESTINATION_INCOMPLETE = "El destino necesita fecha y hora, después de la salida."
 RETURN_INCOMPLETE = "El retorno necesita fecha y hora, después del destino."
+ARRIVAL_INCOMPLETE = "Indica la fecha y la hora aproximada en que llegan."
+SAME_RETURN = "El destino de la vuelta tiene que ser otro aeropuerto."
+OVERNIGHT_BEFORE = "La fecha en el sitio queda antes de llegar al destino."
+OVERNIGHT_ORDER = "La pernocta termina antes de empezar."
+OVERNIGHT_OPEN = "La pernocta empieza antes de llegar al destino."
 
 
 def parse_stops(value: object) -> list[dict[str, str]]:
@@ -82,6 +87,28 @@ def route_order_problem(payload: dict[str, Any]) -> tuple[str, str] | None:
         if return_day is None or return_minutes is None:
             return ("return_date", RETURN_INCOMPLETE)
         points.append(("return_date", return_day, return_minutes))
+    arrival_day = _day(payload.get("return_arrival_date"))
+    arrival_minutes = _minutes(payload.get("return_arrival_time"))
+    if arrival_day is not None or arrival_minutes is not None:
+        if arrival_day is None or arrival_minutes is None:
+            return ("return_arrival_date", ARRIVAL_INCOMPLETE)
+        points.append(("return_arrival_date", arrival_day, arrival_minutes))
+    destination_code = _text(payload.get("destination"))
+    departs = _text(payload.get("return_origin")) or destination_code
+    return_code = _text(payload.get("return_destination"))
+    if departs and return_code and departs == return_code:
+        return ("return_destination", SAME_RETURN)
+    overnight = _day(payload.get("overnight_date"))
+    stay_from = _day(payload.get("overnight_from")) or overnight
+    stay_until = _day(payload.get("overnight_until")) or stay_from
+    if stay_from is not None and stay_until is not None and stay_until < stay_from:
+        return ("overnight_until", OVERNIGHT_ORDER)
+    if stay_from is not None and destination_day is not None and stay_from < destination_day:
+        field = "overnight_from" if _day(payload.get("overnight_from")) else "overnight_date"
+        message = OVERNIGHT_OPEN if field == "overnight_from" else OVERNIGHT_BEFORE
+        return (field, message)
+    if stay_until is not None and return_day is not None and return_day < stay_until:
+        return ("return_date", BEFORE)
     previous: tuple[date, int | None] | None = None
     for field, day, minutes in points:
         if previous is not None:
@@ -106,9 +133,18 @@ def flight_bounds(payload: dict[str, Any], zone: Any) -> tuple[datetime, datetim
     start = _instant(payload.get("date"), payload.get("departure_time"), zone)
     if start is None:
         return None
-    end = _instant(payload.get("return_date"), payload.get("return_time"), zone)
+    end = _instant(payload.get("return_arrival_date"), payload.get("return_arrival_time"), zone)
+    if end is None:
+        end = _instant(payload.get("return_date"), payload.get("return_time"), zone)
     if end is None:
         end = _instant(payload.get("destination_date"), payload.get("destination_time"), zone)
+    stay = _day(payload.get("overnight_until")) or _day(payload.get("overnight_from")) or _day(
+        payload.get("overnight_date")
+    )
+    if stay is not None:
+        stay_end = datetime.combine(stay, time(23, 59), tzinfo=zone)
+        if end is None or stay_end > end:
+            end = stay_end
     if end is None or end < start:
         end = start
     return start, end

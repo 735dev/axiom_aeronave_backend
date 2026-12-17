@@ -143,6 +143,10 @@ class ExtractionSource(StrEnum):
 PERM_VIEW = "tickets.view"
 PERM_CREATE = "tickets.create"
 PERM_EDIT = "tickets.edit"
+#: Move the status by hand. It does not open another role's fields.
+PERM_STATUS = "tickets.status"
+#: Correct the status or any field of a ticket. It does not take another role's step.
+PERM_CORRECT = "tickets.correct"
 PERM_DECIDE_ANY = "tickets.decide_any"
 PERM_MANAGE_TYPES = "ticket_types.manage"
 #: The client request on an air operation (route, people, catering). Not the crew instruction.
@@ -172,14 +176,28 @@ OPERATION_REQUEST_FIELDS = frozenset(
         "destination_time",
         "return_date",
         "return_time",
+        "return_arrival_date",
+        "return_arrival_time",
+        "return_origin",
+        "return_destination",
+        "overnight_date",
+        "overnight_from",
+        "overnight_from_time",
+        "overnight_until",
+        "overnight_until_time",
+        "exclusive_hold",
+        "off_base",
+        "off_base_fuel_liters",
+        "off_base_fuel_slip",
+        "off_base_catering",
         "stops",
         "boarding",
-        "cargo_kind",
         "catering",
         "catering_detail",
         "dangerous_goods",
         "dangerous_goods_detail",
         "dangerous_goods_file",
+        "attachments",
         "observations",
     }
 )

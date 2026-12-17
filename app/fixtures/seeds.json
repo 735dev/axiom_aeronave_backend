@@ -82,12 +82,12 @@
     },
     {
       "code": "passengers",
-      "name": "Pasajeros",
+      "name": "Personas",
       "description": "En qué operaciones viajó una persona",
       "route": "/pasajeros",
       "icon": "users",
       "menu_permission": "passengers.view",
-      "show_in_menu": true,
+      "show_in_menu": false,
       "sort_order": 9,
       "is_system": true,
       "is_active": true
@@ -180,7 +180,22 @@
     },
     {
       "code": "tickets.edit",
-      "name": "Editar y cambiar estado de tickets",
+      "name": "Editar los datos de un ticket",
+      "description": "Abre el formulario del tipo asignado. Cada bloque pide su propio permiso: requerimiento, instrucción, tripulación, apoyo en tierra o el reporte.",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
+      "code": "tickets.status",
+      "name": "Cambiar el estado de un ticket",
+      "description": "Mueve el estado a mano. No abre los datos de otro cargo. Un expediente cerrado sigue cerrado.",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
+      "code": "tickets.correct",
+      "name": "Corregir el estado y cualquier dato",
+      "description": "Cambia el estado o cualquier dato, aunque otro permiso lo reserve. No registra el paso de otro cargo ni reabre un expediente cerrado.",
       "module_code": "tickets",
       "is_system": true
     },
@@ -330,7 +345,7 @@
     },
     {
       "code": "operations.instruction",
-      "name": "Editar la instrucción de la operación",
+      "name": "Editar la instrucción: tripulación planificada y notas del despacho",
       "module_code": "tickets",
       "is_system": true
     },
@@ -342,25 +357,25 @@
     },
     {
       "code": "operations.request",
-      "name": "Registrar el requerimiento del cliente",
+      "name": "Editar el requerimiento: matrícula, régimen, servicio, ruta, cliente y personas",
       "module_code": "tickets",
       "is_system": true
     },
     {
       "code": "operations.crew",
-      "name": "Registrar los datos de la tripulación",
+      "name": "Editar el vuelo de la tripulación",
       "module_code": "tickets",
       "is_system": true
     },
     {
       "code": "operations.ground",
-      "name": "Registrar apoyo en tierra",
+      "name": "Editar apoyo en tierra: remolques, combustible y broker",
       "module_code": "tickets",
       "is_system": true
     },
     {
       "code": "operations.avsec",
-      "name": "Registrar la estación de personas",
+      "name": "Editar la estación de personas",
       "module_code": "tickets",
       "is_system": true
     }
@@ -374,21 +389,26 @@
       "permissions": "*"
     },
     {
-      "code": "operations",
-      "name": "Gerencia de Operaciones",
-      "description": "Completa la operación que abre Gerencia General.",
+      "code": "pilot",
+      "name": "Piloto",
+      "description": "Capitán. Completa la operación que abre Gerencia General y carga el vuelo.",
       "is_system": false,
+      "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
+        "tickets.create",
         "tickets.edit",
+        "tickets.status",
         "notifications.view",
+        "tickets.sign",
+        "operations.crew",
+        "operations.instruction",
+        "operations.request",
         "catalogs.view",
         "analytics.view",
-        "operations.instruction",
         "clients.view",
         "persons.view",
         "persons.manage",
-        "operations.request",
         "passengers.view",
         "invoices.view",
         "calendar.view",
@@ -396,37 +416,28 @@
       ]
     },
     {
-      "code": "pilot",
-      "name": "Piloto",
-      "description": "Carga requerimientos y reporta novedades técnicas.",
-      "is_system": false,
-      "sees_full_ticket": false,
-      "permissions": [
-        "tickets.view",
-        "tickets.create",
-        "tickets.edit",
-        "notifications.view",
-        "tickets.sign",
-        "operations.crew",
-        "passengers.view",
-        "calendar.view",
-        "calendar.manage"
-      ]
-    },
-    {
       "code": "copilot",
       "name": "Copiloto",
-      "description": "Segundo de la tripulación fija de una aeronave.",
+      "description": "Segundo de la tripulación. Completa la misma operación que el capitán, salvo la firma del capitán.",
       "is_system": false,
       "sees_full_ticket": false,
       "permissions": [
         "tickets.view",
         "tickets.create",
         "tickets.edit",
+        "tickets.status",
         "notifications.view",
         "tickets.sign",
         "operations.crew",
+        "operations.instruction",
+        "operations.request",
+        "catalogs.view",
+        "analytics.view",
+        "clients.view",
+        "persons.view",
+        "persons.manage",
         "passengers.view",
+        "invoices.view",
         "calendar.view",
         "calendar.manage"
       ]
@@ -440,6 +451,7 @@
       "permissions": [
         "tickets.view",
         "tickets.edit",
+        "tickets.status",
         "notifications.view",
         "tickets.sign",
         "calendar.view",
@@ -456,6 +468,7 @@
         "tickets.view",
         "tickets.create",
         "tickets.edit",
+        "tickets.status",
         "notifications.view",
         "operations.ground",
         "calendar.view",
@@ -470,6 +483,7 @@
       "permissions": [
         "tickets.view",
         "tickets.edit",
+        "tickets.status",
         "notifications.view",
         "catalogs.view",
         "analytics.view",
@@ -493,6 +507,8 @@
       "is_system": false,
       "permissions": [
         "tickets.view",
+        "tickets.correct",
+        "tickets.status",
         "tickets.decide_any",
         "notifications.view",
         "analytics.view",
@@ -516,6 +532,7 @@
       "permissions": [
         "tickets.view",
         "tickets.edit",
+        "tickets.status",
         "notifications.view",
         "catalogs.view",
         "tickets.sign",
@@ -538,14 +555,6 @@
       "full_name": "Superusuario",
       "email": "super@transvalor.com",
       "role_code": "superuser",
-      "location": "caracas",
-      "avatar_url": null,
-      "signature_url": null
-    },
-    {
-      "full_name": "Gerencia de Operaciones",
-      "email": "operaciones@transvalor.com",
-      "role_code": "operations",
       "location": "caracas",
       "avatar_url": null,
       "signature_url": null
@@ -745,44 +754,72 @@
     "service_types": [
       {
         "code": "passengers",
-        "name": "Pasajeros",
+        "name": "Personas",
+        "extra": "{\"regimes\":[\"rav_91\",\"rav_135\"]}",
         "sort_order": 1,
+        "is_system": true
+      },
+      {
+        "code": "baggage",
+        "name": "Cosas",
+        "extra": "{\"regimes\":[\"rav_91\",\"rav_135\"]}",
+        "sort_order": 2,
         "is_system": true
       },
       {
         "code": "cargo",
         "name": "Carga",
-        "sort_order": 2,
+        "extra": "{\"regimes\":[\"rav_91\",\"rav_135\"]}",
+        "sort_order": 3,
         "is_system": true
       },
       {
         "code": "mail",
         "name": "Correo",
-        "sort_order": 3,
-        "is_system": true
-      },
-      {
-        "code": "combined",
-        "name": "Pasajeros, carga y correo",
+        "extra": "{\"regimes\":[\"rav_135\"]}",
         "sort_order": 4,
         "is_system": true
       },
       {
-        "code": "on_demand",
-        "name": "Servicio a demanda",
+        "code": "cargo_mail",
+        "name": "Carga y correo",
+        "extra": "{\"regimes\":[\"rav_135\"]}",
         "sort_order": 5,
+        "is_system": true
+      },
+      {
+        "code": "on_demand",
+        "name": "Servicios especiales (INAC)",
+        "extra": "{\"regimes\":[\"rav_135\"]}",
+        "sort_order": 6,
         "is_system": true
       },
       {
         "code": "ambulance",
         "name": "Transporte de pacientes",
-        "sort_order": 6,
+        "extra": "{\"regimes\":[\"rav_135\"]}",
+        "sort_order": 7,
         "is_system": true
       },
       {
         "code": "valuables",
         "name": "Traslado de valores",
-        "sort_order": 7,
+        "extra": "{\"regimes\":[\"rav_135\"]}",
+        "sort_order": 8,
+        "is_system": true
+      },
+      {
+        "code": "live_animals",
+        "name": "Animales vivos",
+        "extra": "{\"regimes\":[\"rav_91\",\"rav_135\"]}",
+        "sort_order": 9,
+        "is_system": true
+      },
+      {
+        "code": "combined",
+        "name": "Personas, carga y correo",
+        "extra": "{\"regimes\":[\"rav_135\"]}",
+        "sort_order": 10,
         "is_system": true
       }
     ],
@@ -986,63 +1023,72 @@
         "name": "Maiquetía",
         "sort_order": 1,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 3500
       },
       {
         "code": "PZO",
         "name": "Puerto Ordaz",
         "sort_order": 2,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 2050
       },
       {
         "code": "SVBC",
         "name": "Barcelona",
         "sort_order": 3,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 3000
       },
       {
         "code": "SVAN",
         "name": "Anaco",
         "sort_order": 6,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 1260
       },
       {
         "code": "SVPM",
         "name": "Paramillo",
         "sort_order": 7,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 1090
       },
       {
         "code": "SVCS",
         "name": "SVCS · Caracas",
         "sort_order": 8,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 2000
       },
       {
         "code": "SVRS",
         "name": "SVRS · Los Roques — Gran Roque",
         "sort_order": 9,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 840
       },
       {
         "code": "SVSA",
         "name": "San Cristóbal",
         "sort_order": 4,
         "is_system": false,
-        "extra": "domestic"
+        "extra": "domestic",
+        "runway_length_m": 1870
       },
       {
         "code": "MDPC",
         "name": "Punta Cana",
         "sort_order": 5,
         "is_system": false,
-        "extra": "international"
+        "extra": "international",
+        "runway_length_m": 3100
       }
     ],
     "locations": [
@@ -1077,7 +1123,7 @@
         "technical_report",
         "inac_permit"
       ],
-      "default_role_code": "operations",
+      "default_role_code": "pilot",
       "blocks_parent_close": false,
       "relation_kinds": [
         "aircraft",
@@ -1133,22 +1179,23 @@
           "sort_order": 5
         },
         {
-          "key": "kind",
-          "label": "Tipo de operación",
-          "type": "select",
-          "required": false,
-          "width": "half",
-          "catalog": "operation_kinds",
-          "edit_permission": "operations.request",
-          "sort_order": 6
-        },
-        {
           "key": "service_type",
           "label": "Tipo de servicio",
-          "type": "select",
+          "type": "checkbox_group",
           "required": false,
-          "width": "half",
-          "catalog": "service_types",
+          "width": "full",
+          "options": [
+            {"value": "passengers", "label": "Personas"},
+            {"value": "baggage", "label": "Cosas"},
+            {"value": "cargo", "label": "Carga"},
+            {"value": "mail", "label": "Correo"},
+            {"value": "cargo_mail", "label": "Carga y correo"},
+            {"value": "on_demand", "label": "Servicios especiales (INAC)"},
+            {"value": "ambulance", "label": "Transporte de pacientes"},
+            {"value": "valuables", "label": "Traslado de valores"},
+            {"value": "live_animals", "label": "Animales vivos"}
+          ],
+          "help": "Personas no va con carga ni con carga y correo. Cosas es el equipaje de las personas. El régimen filtra lo que se puede marcar: RAV 91 lleva personas, cosas, carga y animales vivos; RAV 135 suma correo, carga y correo, servicios especiales, ambulancia y valores. El detalle de un servicio especial va en observaciones. Ida y vuelta es el mismo cliente; si cambia el cliente, es otro ticket.",
           "edit_permission": "operations.request",
           "sort_order": 7
         },
@@ -1182,7 +1229,7 @@
           ],
           "edit_permission": "operations.request",
           "sort_order": 8,
-          "help": "Ida y vuelta, solo dejar y solo buscar no van juntos. Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
+          "help": "Ida y vuelta, solo dejar y solo buscar no van juntos. Ida y vuelta es el mismo cliente. La vuelta elige de qué aeropuerto sale, con otra fecha y hora, hacia otro aeropuerto. Pernocta pide desde cuándo y hasta cuándo queda el avión. Entre la llegada y ese inicio el avión puede hacer otro vuelo, salvo que el cliente exija exclusividad. Escala se puede sumar."
         },
         {
           "key": "passenger_mode",
@@ -1325,9 +1372,20 @@
           "type": "date",
           "required": false,
           "width": "half",
-          "help": "Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+          "help": "Fecha y hora de la vuelta. El aeropuerto se elige en Sale de.",
           "edit_permission": "operations.request",
           "sort_order": 20
+        },
+        {
+          "key": "return_origin",
+          "label": "Sale de",
+          "type": "select",
+          "required": false,
+          "width": "half",
+          "catalog": "airports",
+          "help": "Aeropuerto del que sale la vuelta. Puede ser otro, distinto del destino de la ida.",
+          "edit_permission": "operations.request",
+          "sort_order": 19
         },
         {
           "key": "return_time",
@@ -1335,6 +1393,96 @@
           "type": "time",
           "required": false,
           "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "return_arrival_date",
+          "label": "Fecha aproximada de llegada",
+          "type": "date",
+          "required": false,
+          "width": "half",
+          "help": "Día aproximado en que llegan al aeropuerto de la vuelta, después de salir.",
+          "edit_permission": "operations.request",
+          "sort_order": 21
+        },
+        {
+          "key": "return_arrival_time",
+          "label": "Hora aproximada de llegada",
+          "type": "time",
+          "required": false,
+          "width": "half",
+          "help": "Hora aproximada en que llegan al aeropuerto de la vuelta.",
+          "edit_permission": "operations.request",
+          "sort_order": 21
+        },
+        {
+          "key": "return_destination",
+          "label": "Destino de la vuelta",
+          "type": "select",
+          "required": false,
+          "width": "half",
+          "catalog": "airports",
+          "help": "Solo con ida y vuelta. Es otro aeropuerto, distinto de donde sale la vuelta.",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "return_airport",
+          "label": "Aeropuerto de vuelta",
+          "type": "select",
+          "required": false,
+          "width": "half",
+          "catalog": "airports",
+          "help": "Opcional. En RAV 91 con ida y vuelta puede ser otro aeropuerto.",
+          "edit_permission": "operations.request",
+          "sort_order": 21
+        },
+        {
+          "key": "overnight_from",
+          "label": "Pernocta desde",
+          "type": "date",
+          "required": false,
+          "width": "half",
+          "help": "Solo con pernocta. Inicio de la permanencia. Entre la llegada y esta hora el avión queda libre para otro vuelo.",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "overnight_from_time",
+          "label": "Hora de inicio de la pernocta",
+          "type": "time",
+          "required": false,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "overnight_until",
+          "label": "Pernocta hasta",
+          "type": "date",
+          "required": false,
+          "width": "half",
+          "help": "Fin de la permanencia. Después de esta hora el avión puede salir con otro cliente.",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "overnight_until_time",
+          "label": "Hora de fin de la pernocta",
+          "type": "time",
+          "required": false,
+          "width": "half",
+          "edit_permission": "operations.request",
+          "sort_order": 20
+        },
+        {
+          "key": "exclusive_hold",
+          "label": "El cliente exige exclusividad",
+          "type": "checkbox",
+          "required": false,
+          "width": "full",
+          "help": "El avión queda reservado desde la llegada hasta el fin de la pernocta. El cobro de esa exclusividad lo define el tarifario.",
           "edit_permission": "operations.request",
           "sort_order": 20
         },
@@ -1370,25 +1518,6 @@
           "sort_order": 23
         },
         {
-          "key": "cargo_kind",
-          "label": "Qué se transporta",
-          "type": "checkbox_group",
-          "required": false,
-          "width": "full",
-          "options": [
-            {
-              "value": "people",
-              "label": "Personas"
-            },
-            {
-              "value": "things",
-              "label": "Cosas"
-            }
-          ],
-          "edit_permission": "operations.request",
-          "sort_order": 24
-        },
-        {
           "key": "catering",
           "label": "¿Catering o pedido especial?",
           "type": "checkbox",
@@ -1404,6 +1533,47 @@
           "required": false,
           "width": "full",
           "depends_on": "when:catering",
+          "edit_permission": "operations.request",
+          "sort_order": 26
+        },
+        {
+          "key": "off_base",
+          "label": "Fuera del aeropuerto base",
+          "type": "checkbox",
+          "required": false,
+          "width": "full",
+          "help": "Lo marca la tripulación cuando el combustible o el catering se toman fuera de la base. En la base lo registra apoyo en tierra.",
+          "edit_permission": "operations.request",
+          "sort_order": 26
+        },
+        {
+          "key": "off_base_fuel_liters",
+          "label": "Litros fuera de la base",
+          "type": "number",
+          "required": false,
+          "width": "half",
+          "help": "Litros. El monto lo carga administración.",
+          "depends_on": "when:off_base",
+          "edit_permission": "operations.request",
+          "sort_order": 26
+        },
+        {
+          "key": "off_base_fuel_slip",
+          "label": "Boleta fuera de la base",
+          "type": "text",
+          "required": false,
+          "width": "half",
+          "depends_on": "when:off_base",
+          "edit_permission": "operations.request",
+          "sort_order": 26
+        },
+        {
+          "key": "off_base_catering",
+          "label": "Catering fuera de la base",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "depends_on": "when:off_base",
           "edit_permission": "operations.request",
           "sort_order": 26
         },
@@ -1427,6 +1597,16 @@
           "depends_on": "when:dangerous_goods",
           "edit_permission": "operations.request",
           "sort_order": 28
+        },
+        {
+          "key": "attachments",
+          "label": "Adjuntos",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "help": "Fotos o PDF de la solicitud, la autorización o cualquier soporte. Se guardan con la operación desde que se abre.",
+          "edit_permission": "operations.request",
+          "sort_order": 22
         },
         {
           "key": "dangerous_goods_file",
@@ -1477,7 +1657,7 @@
         },
         {
           "key": "manifest",
-          "label": "Manifiesto de pasajeros",
+          "label": "Manifiesto de personas",
           "type": "file",
           "required": false,
           "width": "full",
@@ -1517,7 +1697,7 @@
           "type": "select",
           "required": false,
           "width": "half",
-          "help": "RAV 135, capítulo D, cuando el vuelo es IFR. Lo fija operaciones.",
+          "help": "RAV 135, capítulo D, cuando el vuelo es IFR. Lo fija la tripulación.",
           "catalog": "airports",
           "step_code": "planning",
           "sort_order": 37
@@ -1528,7 +1708,7 @@
           "type": "select",
           "required": false,
           "width": "half",
-          "help": "Operaciones confirma la tripulación de la ficha, o la cambia si alguien no va.",
+          "help": "La tripulación confirma la ficha, o la cambia si alguien no va.",
           "catalog": "users:pilot",
           "step_code": "planning",
           "sort_order": 38
@@ -1554,6 +1734,16 @@
           "sort_order": 40
         },
         {
+          "key": "animal_permit",
+          "label": "Permiso de animales vivos",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "help": "Si el servicio incluye animales vivos, hace falta exactamente un permiso archivado.",
+          "edit_permission": "operations.request",
+          "sort_order": 40
+        },
+        {
           "key": "inac_permit",
           "label": "Permiso especial INAC",
           "type": "checkbox",
@@ -1564,15 +1754,14 @@
           "sort_order": 41
         },
         {
-          "key": "inac_permit_number",
-          "label": "Número del permiso INAC",
-          "type": "text",
+          "key": "inac_permit_file",
+          "label": "Adjunto del permiso INAC",
+          "type": "file",
           "required": false,
-          "width": "half",
-          "help": "El número del permiso especial.",
-          "depends_on": "when:inac_permit",
+          "width": "full",
+          "help": "Obligatorio si el permiso INAC está marcado o hay un permiso asociado. No sustituye el permiso de animales.",
           "edit_permission": "operations.request",
-          "sort_order": 42
+          "sort_order": 43
         },
         {
           "key": "schedule",
@@ -1652,6 +1841,47 @@
           "sort_order": 44
         },
         {
+          "key": "actual_arrival",
+          "label": "Hora real de llegada",
+          "type": "time",
+          "required": false,
+          "width": "half",
+          "help": "Con la salida real el sistema calcula los minutos operados y el ACTT.",
+          "step_code": "requirements",
+          "sort_order": 441
+        },
+        {
+          "key": "arrival_next_day",
+          "label": "Llegó al día siguiente",
+          "type": "checkbox",
+          "required": false,
+          "width": "half",
+          "step_code": "requirements",
+          "sort_order": 442
+        },
+        {
+          "key": "operated_minutes",
+          "label": "Minutos operados",
+          "type": "integer",
+          "required": false,
+          "read_only": true,
+          "width": "half",
+          "help": "Los calcula el sistema con la salida y la llegada reales. Facturación usa esta cifra.",
+          "step_code": "requirements",
+          "sort_order": 443
+        },
+        {
+          "key": "actt",
+          "label": "ACTT",
+          "type": "text",
+          "required": false,
+          "read_only": true,
+          "width": "half",
+          "help": "Sale de los minutos operados. Cada 0,1 son 6 minutos. 120 minutos son 2,0.",
+          "step_code": "requirements",
+          "sort_order": 444
+        },
+        {
           "key": "route_note",
           "label": "Ruta real si cambió",
           "type": "textarea",
@@ -1726,7 +1956,7 @@
           "type": "textarea",
           "required": false,
           "width": "full",
-          "help": "Un remolque por línea: fecha, operador, desde, hasta, costo, hielo y total. El formato del 17-11 anota el hielo en 5 USD. El costo espera el tabulador del proveedor.",
+          "help": "Un remolque por línea: fecha, operador y descripción. El comprobante se adjunta en los comentarios. El monto espera el tabulador del proveedor.",
           "step_code": "ground",
           "sort_order": 49
         },
@@ -2056,7 +2286,7 @@
         {
           "code": "planning",
           "name": "Planificación",
-          "role_code": "operations",
+          "role_code": "pilot",
           "required": true,
           "sort_order": 1
         },
@@ -2466,6 +2696,28 @@
           "sort_order": 16
         },
         {
+          "key": "operated_minutes",
+          "label": "Minutos operados",
+          "type": "integer",
+          "required": false,
+          "read_only": true,
+          "width": "half",
+          "help": "Los calcula el sistema con la salida y la llegada reales. Facturación usa esta cifra.",
+          "step_code": "report",
+          "sort_order": 161
+        },
+        {
+          "key": "actt",
+          "label": "ACTT",
+          "type": "text",
+          "required": false,
+          "read_only": true,
+          "width": "half",
+          "help": "Sale de los minutos operados. Cada 0,1 son 6 minutos. 120 minutos son 2,0.",
+          "step_code": "report",
+          "sort_order": 162
+        },
+        {
           "key": "airworthiness_condition",
           "step_code": "airworthiness",
           "label": "Condición de aeronavegabilidad",
@@ -2629,7 +2881,7 @@
       "description": "Nacional 24 h, internacional 48 h de anticipación.",
       "is_root": false,
       "child_type_codes": [],
-      "default_role_code": "operations",
+      "default_role_code": "pilot",
       "blocks_parent_close": true,
       "relation_kinds": [
         "aircraft"
@@ -2703,7 +2955,7 @@
         {
           "code": "request",
           "name": "Solicitud",
-          "role_code": "operations",
+          "role_code": "pilot",
           "required": true,
           "sort_order": 1
         },
@@ -2717,7 +2969,7 @@
         {
           "code": "approval",
           "name": "Respuesta del INAC",
-          "role_code": "operations",
+          "role_code": "pilot",
           "required": true,
           "sort_order": 3
         }
@@ -2896,13 +3148,13 @@
       "message": "Sin el pago de radioayuda el INAC no autoriza el vuelo."
     },
     {
-      "name": "Más de 19 pasajeros sale de la RAV 135",
+      "name": "Más de 19 personas sale de la RAV 135",
       "type_code": "operation",
       "field": "passengers",
       "operator": "gt",
       "value": "19",
       "action": "warn",
-      "message": "RAV 119, sección 119.10: más de 19 asientos de pasajeros se opera según la RAV 121."
+      "message": "RAV 119, sección 119.10: más de 19 asientos de personas se opera según la RAV 121."
     },
     {
       "name": "Mercancías peligrosas exigen aprobación",

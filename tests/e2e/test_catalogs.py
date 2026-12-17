@@ -1,5 +1,10 @@
 from tests.e2e.conftest import API, Api, create_user, role_by_code, role_id
+from datetime import date, timedelta
+
 from tests.e2e.tickets_support import make_operation
+
+# The shared operation flies today+40. The stop has to be later that same route.
+STOP_DAY = (date.today() + timedelta(days=41)).isoformat()
 
 ZERO = "00000000-0000-0000-0000-000000000000"
 ITEMS = f"{API}/catalog-items/"
@@ -276,7 +281,7 @@ class TestCatalogItemsWrite:
             admin,
             origin=old,
             alternate=old,
-            stops=f"{old} 2026-08-20 09:00\nSVMI",
+            stops=f"{old} {STOP_DAY} 09:00\nSVMI",
         )
         renamed = await admin.patch(f"{ITEMS}{item['id']}/", json={"code": new.lower()})
         assert renamed.status_code == 200, renamed.text

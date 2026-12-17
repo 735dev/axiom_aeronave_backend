@@ -49,7 +49,14 @@ PILOT_STEP = "requirements"
 GROUND_STEP = "ground"
 AVSEC_STEP = "avsec"
 REMOVED = frozenset(
-    {"overnight", "exchange_rate", "clearance", "corrective_measure", "person_flags"}
+    {
+        "overnight",
+        "exchange_rate",
+        "clearance",
+        "corrective_measure",
+        "person_flags",
+        "cargo_kind",
+    }
 )
 LEAVE = frozenset(
     {
@@ -138,14 +145,17 @@ ORDER = (
     "destination_time",
     "return_date",
     "return_time",
+    "return_origin",
+    "return_destination",
+    "overnight_date",
     "stops",
     "boarding",
     "scope",
-    "cargo_kind",
     "catering",
     "catering_detail",
     "dangerous_goods",
     "dangerous_goods_detail",
+    "attachments",
     "dangerous_goods_file",
     "fbo_processed",
     "fbo_name",
@@ -206,16 +216,6 @@ def _field(**values: Any) -> dict[str, Any]:
 def _new_fields() -> dict[str, dict[str, Any]]:
     return {
         "regime": _field(key="regime", label="Régimen", type="select", catalog="flight_regimes"),
-        "cargo_kind": _field(
-            key="cargo_kind",
-            label="Qué se transporta",
-            type="checkbox_group",
-            width="full",
-            options=[
-                {"value": "people", "label": "Personas"},
-                {"value": "things", "label": "Cosas"},
-            ],
-        ),
         "stops": _field(
             key="stops",
             label="Escalas",
@@ -229,7 +229,27 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             key="return_date",
             label="Fecha de retorno",
             type="date",
-            help="Solo con ida y vuelta. Puede ser otro día. La pernocta se marca en Condición.",
+            help="Fecha y hora de la vuelta. El aeropuerto se elige en Sale de.",
+        ),
+        "return_origin": _field(
+            key="return_origin",
+            label="Sale de",
+            type="select",
+            catalog="airports",
+            help="Aeropuerto del que sale la vuelta. Puede ser otro, distinto del destino de la ida.",
+        ),
+        "return_destination": _field(
+            key="return_destination",
+            label="Destino de la vuelta",
+            type="select",
+            catalog="airports",
+            help="Solo con ida y vuelta. Es otro aeropuerto, distinto de donde sale la vuelta.",
+        ),
+        "overnight_date": _field(
+            key="overnight_date",
+            label="Fecha en el sitio",
+            type="date",
+            help="Solo con pernocta. El día en que la aeronave queda en el destino, después de llegar.",
         ),
         "passenger_mode": _field(
             key="passenger_mode",
@@ -275,6 +295,17 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             width="full",
             help="Qué tipo es y cómo va.",
             depends_on="when:dangerous_goods",
+        ),
+        "attachments": _field(
+            key="attachments",
+            label="Adjuntos",
+            type="file",
+            width="full",
+            help=(
+                "Fotos o PDF de la solicitud, la autorización o cualquier soporte. "
+                "Se guardan con la operación desde que se abre."
+            ),
+            sort_order=22,
         ),
         "dangerous_goods_file": _field(
             key="dangerous_goods_file",
@@ -356,8 +387,10 @@ PATCHES: dict[str, dict[str, Any]] = {
         "required": False,
         "width": "full",
         "help": (
-            "Ida y vuelta, solo dejar y solo buscar no van juntos. "
-            "Al marcar ida y vuelta se pide la fecha de retorno. Escala y pernocta se pueden sumar."
+            "Ida y vuelta, solo dejar y solo buscar no van juntos. Ida y vuelta es el mismo cliente. "
+            "La vuelta elige de qué aeropuerto sale, con otra fecha y hora, hacia otro aeropuerto. "
+            "Pernocta pide desde cuándo y hasta cuándo queda el avión. Entre la llegada y ese inicio "
+            "el avión puede hacer otro vuelo, salvo que el cliente exija exclusividad. Escala se puede sumar."
         ),
     },
     "date": {"label": "Fecha de origen"},

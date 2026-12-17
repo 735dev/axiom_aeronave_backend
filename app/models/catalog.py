@@ -17,6 +17,8 @@ class CatalogItem(IdMixin, TimestampMixin, Base):
     extra: Mapped[str | None] = mapped_column(Text)
     # Airports only: "controlled" or "uncontrolled". Empty means the room has not said.
     control: Mapped[str | None] = mapped_column(String(20))
+    # Airports only: longest runway in metres. Empty means it was not recorded.
+    runway_length_m: Mapped[int | None] = mapped_column(Integer)
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

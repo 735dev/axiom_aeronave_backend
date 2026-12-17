@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import itertools
 import uuid
+from datetime import date, timedelta
 
 from tests.e2e.conftest import API, Api
 
+# The operation cannot be saved on a past day. Keep the shared fixture ahead of today.
+FUTURE_DAY = (date.today() + timedelta(days=40)).isoformat()
 OPERATION = {
-    "date": "2026-08-19",
+    "date": FUTURE_DAY,
     "origin": "SVMI",
     "destination": "PZO",
     "aircraft": "YV2323",
@@ -19,6 +22,12 @@ TICKETS = f"{API}/tickets/"
 # The same tail, day and hour is now a real reservation. Each helper call takes its own hour
 # unless the test asked for one.
 _slots = itertools.count()
+
+
+def next_departure() -> str:
+    """A free minute on the shared test day, so two creates do not reserve the same tail."""
+    n = next(_slots)
+    return f"{6 + (n // 60) % 12:02d}:{n % 60:02d}"
 
 
 def ticket_url(ticket: dict | str, suffix: str = "") -> str:
@@ -35,9 +44,9 @@ async def _general_manager(api: Api) -> Api:
 
 
 async def _operations_desk(api: Api) -> Api:
-    """Operaciones marks the FBO. Gerencia General opens the ticket and cannot."""
+    """The captain marks the FBO. Gerencia General opens the ticket and cannot."""
     session = Api(api.app)
-    response = await session.login("operaciones@transvalor.com")
+    response = await session.login("piloto@transvalor.com")
     assert response.status_code == 200, response.text
     return Api(api.app, session.ip, response.json()["token"])
 
@@ -46,14 +55,13 @@ async def make_operation(api: Api, title: str = "Vuelo de prueba", **payload) ->
     """Creates an operation. A caller without `tickets.create.operation` is not the opener:
     Gerencia General creates it so the rest of the test still has an expediente.
 
-    `fbo_processed` belongs to the instruction, which Operaciones edits after the opening.
+    `fbo_processed` belongs to the instruction, which the crew edits after the opening.
     """
     slot = dict(payload)
     mark_fbo = "fbo_processed" in slot
     fbo_processed = slot.pop("fbo_processed", None)
     if "departure_time" not in slot:
-        n = next(_slots)
-        slot["departure_time"] = f"{6 + (n // 60) % 12:02d}:{n % 60:02d}"
+        slot["departure_time"] = next_departure()
     body = {"type_code": "operation", "title": title, "payload": {**OPERATION, **slot}}
     r = await api.post(TICKETS, json=body)
     if r.status_code == 403:

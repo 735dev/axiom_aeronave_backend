@@ -9,7 +9,20 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from app.config.tickets import PERM_CREATE, PERM_EDIT, PERM_MANAGE_TYPES, PERM_VIEW
+from app.config.tickets import (
+    OPERATION_TYPE_CODE,
+    PERM_CORRECT,
+    PERM_CREATE,
+    PERM_EDIT,
+    PERM_MANAGE_TYPES,
+    PERM_STATUS,
+    PERM_VIEW,
+)
+
+# Creating these types ignores the global `tickets.create` grant. The role must hold
+# the derived code (`tickets.create.operation`). New ticket types stay covered by the
+# global grant until they are added here.
+EXCLUSIVE_CREATE_TYPES = frozenset({OPERATION_TYPE_CODE})
 
 
 def _derived(held: Iterable[str], base: str) -> set[str]:
@@ -26,11 +39,24 @@ def can_view(held: frozenset[str], type_code: str) -> bool:
 
 
 def can_create(held: frozenset[str], type_code: str) -> bool:
+    derived = f"{PERM_CREATE}.{type_code}"
+    if type_code in EXCLUSIVE_CREATE_TYPES:
+        return derived in held
     return allowed(held, PERM_CREATE, type_code)
 
 
 def can_edit(held: frozenset[str], type_code: str) -> bool:
     return allowed(held, PERM_EDIT, type_code)
+
+
+def can_correct(held: frozenset[str], type_code: str) -> bool:
+    """Change the status or any component. A derived code covers one type."""
+    return allowed(held, PERM_CORRECT, type_code)
+
+
+def can_status(held: frozenset[str], type_code: str) -> bool:
+    """Move the status by hand. A derived code covers one type."""
+    return allowed(held, PERM_STATUS, type_code)
 
 
 def viewable_type_codes(held: frozenset[str]) -> set[str] | None:

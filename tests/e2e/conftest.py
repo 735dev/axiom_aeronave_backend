@@ -215,6 +215,8 @@ PERMISSION_CODES = {
     "tickets.view",
     "tickets.create",
     "tickets.edit",
+    "tickets.correct",
+    "tickets.status",
     "tickets.decide_any",
     "tickets.sign",
     "passengers.view",
@@ -246,7 +248,7 @@ PERMISSION_CODES = {
 SEEDED_TYPE_CODES = ("operation", "expense", "technical_report", "inac_permit", "hangar_incident")
 DERIVED_PERMISSION_CODES = {
     f"{base}.{code}"
-    for base in ("tickets.view", "tickets.create", "tickets.edit")
+    for base in ("tickets.view", "tickets.create", "tickets.edit", "tickets.status")
     for code in SEEDED_TYPE_CODES
 }
 FULL_CATALOG = PERMISSION_CODES | DERIVED_PERMISSION_CODES
@@ -379,7 +381,7 @@ async def role_id(api: "Api", code: str) -> str:
 
 @pytest_asyncio.fixture
 async def ops(logged) -> Api:
-    api, _ = await logged("operaciones@transvalor.com")
+    api, _ = await logged("piloto@transvalor.com")
     return api
 
 

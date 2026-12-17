@@ -30,6 +30,7 @@ def test_codigo_de_operacion_limite_100():
         ("expense", "support", "comprobante"),
         ("technical_report", "photo", "evidencia_tecnica"),
         ("operation", "manifest", "manifiesto"),
+        ("operation", "attachments", "adjunto"),
         ("inac_permit", "approval", "permiso_inac"),
         ("hangar_incident", "photo", "evidencia_hangar"),
     ],

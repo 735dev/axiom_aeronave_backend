@@ -12,6 +12,7 @@ TYPE_PERMISSION_ACTIONS = (
     ("tickets.view", "Ver"),
     ("tickets.create", "Crear"),
     ("tickets.edit", "Editar"),
+    ("tickets.status", "Cambiar estado"),
 )
 TICKETS_MODULE_CODE = "tickets"
 

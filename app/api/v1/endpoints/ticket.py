@@ -37,6 +37,7 @@ class TicketController(ContractController):
             "sees_full_ticket": bool(principal.sees_full_ticket)
             or PERM_DECIDE_ANY in principal.permissions,
             "role_id": principal.role_id,
+            "role_code": principal.role_code,
         }
 
     @router.get("/", response_model=Page[TicketRead], summary="Tickets")

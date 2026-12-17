@@ -39,6 +39,12 @@ def test_changing_it_to_a_value_outside_the_list_is_rejected():
     assert run({"captain": "Otro de antes"}, {"captain": "Juan de antes"}).errors
 
 
+def test_passenger_mode_is_ignored_when_the_form_has_no_such_field():
+    result = run({"passenger_mode": "people", "captain": "Cap. Rodríguez"}, {})
+    assert "passenger_mode" not in result.errors
+    assert "passenger_mode" not in result.payload
+
+
 def test_changing_it_to_a_listed_value_is_accepted():
     result = run({"captain": "Cap. Rodríguez"}, {"captain": "Juan de antes"})
     assert not result.errors and result.changed == {"captain"}

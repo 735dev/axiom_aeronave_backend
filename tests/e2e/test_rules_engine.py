@@ -85,9 +85,9 @@ class TestFiring:
 
     async def test_more_than_19_passenger_seats_warns(self, admin):
         over = await make_operation(admin, passengers=20)
-        assert any(h["rule_name"].startswith("Más de 19 pasajeros") for h in over["rule_hits"])
+        assert any(h["rule_name"].startswith("Más de 19 personas") for h in over["rule_hits"])
         within = await make_operation(admin, passengers=8)
-        assert not any(h["rule_name"].startswith("Más de 19 pasajeros") for h in within["rule_hits"])
+        assert not any(h["rule_name"].startswith("Más de 19 personas") for h in within["rule_hits"])
 
     async def test_dangerous_goods_require_authorization(self, admin):
         op = await make_operation(admin, dangerous_goods=True)

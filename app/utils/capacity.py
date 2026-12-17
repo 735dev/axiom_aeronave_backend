@@ -37,4 +37,4 @@ def seat_limit(extra: str | None) -> int | None:
 
 def seat_message(aircraft: str, count: int, limit: int, *, manifest: bool = False) -> str:
     where = "El manifiesto lleva" if manifest else "Esta operación lleva"
-    return f"{aircraft} admite {limit} pasajeros. {where} {count}."
+    return f"{aircraft} admite {limit} personas. {where} {count}."

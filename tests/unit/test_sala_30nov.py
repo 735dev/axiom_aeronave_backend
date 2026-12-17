@@ -19,11 +19,11 @@ def test_the_king_cannot_use_paramillo_or_anaco():
     assert "Paramillo" in runway_message("YV2822", "SVPM")
 
 
-def test_an_uncontrolled_airport_needs_the_permit_number():
+def test_an_uncontrolled_airport_needs_the_permit():
     points = uncontrolled_points(["SVMI", "SVTU"], {"SVMI": "controlled", "SVTU": "uncontrolled"})
     assert points == ["SVTU"]
-    assert permit_problem({"inac_permit": True}, points)
-    assert permit_problem({"inac_permit": True, "inac_permit_number": "INAC-1"}, points) is None
+    assert permit_problem({}, points)
+    assert permit_problem({"inac_permit": True}, points) is None
     assert permit_problem({}, []) is None
 
 

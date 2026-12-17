@@ -15,6 +15,7 @@ class AuthError(AppDomainError):
         "weak_password": status.HTTP_422_UNPROCESSABLE_ENTITY,
         "wrong_current_password": status.HTTP_422_UNPROCESSABLE_ENTITY,
         "invalid_signature": status.HTTP_422_UNPROCESSABLE_ENTITY,
+        "storage": status.HTTP_503_SERVICE_UNAVAILABLE,
     }
 
     def __init__(

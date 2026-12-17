@@ -74,8 +74,8 @@ async def run_upgrade(session: AsyncSession) -> SeedReport:
                 action=AuditAction.UPDATE,
                 entity=AuditEntity.TICKET_TYPE,
                 entity_id="operation-form-fixes",
-                entity_label="Pasajeros, tasa y listas de personas",
-                summary="Pasajeros entero; capitán, FBO y combustible como listas",
+                entity_label="Personas, tasa y listas",
+                summary="Cantidad de personas entera; capitán, FBO y combustible como listas",
                 actor=SYSTEM_ACTOR,
             )
         )

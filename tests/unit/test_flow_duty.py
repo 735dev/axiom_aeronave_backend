@@ -12,7 +12,7 @@ GROUND = FlowUser("g1", "Apoyo en Tierra")
 EXECUTIVE = FlowUser("e1", "Gerencia")
 
 STEPS = [
-    FlowStep("planning", "Planificación", "operations", "Operaciones", False),
+    FlowStep("planning", "Planificación", "pilot", "Piloto", False),
     FlowStep("requirements", "Requerimientos del piloto", "pilot", "Piloto", False),
     FlowStep("ground", "Apoyo en tierra", "ground", "Tierra", False),
     FlowStep("sign_captain", "Firma del capitán", "pilot", "Piloto", True),
@@ -45,12 +45,12 @@ def duties(**extra):
 def test_the_named_captain_owns_the_pilot_steps():
     rows, gaps = duties()
     by_step = {row.step_code: row for row in rows}
+    assert by_step["planning"].full_name == "Cap. Rodríguez"
     assert by_step["requirements"].full_name == "Cap. Rodríguez"
     assert by_step["sign_captain"].user_id == "p1"
     assert by_step["ground"].full_name == "Apoyo en Tierra"
     assert by_step["sign_general"].full_name == "Gerencia"
-    assert [gap.role_code for gap in gaps] == ["operations"]
-    assert by_step["planning"].full_name is None
+    assert gaps == []
 
 
 def test_a_captain_who_is_not_a_user_falls_back_to_the_area():
@@ -87,5 +87,11 @@ def test_a_fuel_slip_is_pending_only_while_fuel_was_requested_and_the_file_is_em
 
 
 def test_an_area_with_a_user_is_not_a_gap():
-    _rows, gaps = duties(users_by_role={**USERS, "operations": [FlowUser("o1", "Operaciones")]})
-    assert gaps == []
+    dispatch = FlowStep("dispatch", "Despacho", "dispatch", "Despacho", False)
+    _rows, empty = duties(steps=[*STEPS, dispatch])
+    assert [gap.role_code for gap in empty] == ["dispatch"]
+    _rows, filled = duties(
+        steps=[*STEPS, dispatch],
+        users_by_role={**USERS, "dispatch": [FlowUser("d1", "Despacho")]},
+    )
+    assert filled == []
