@@ -63,7 +63,7 @@ def catalog_needs_refresh(catalog: str, current: Any, item: dict) -> bool:
         current.name != item["name"]
         or (current.extra or None) != extra
         or current.sort_order != item.get("sort_order", 0)
-        or (catalog == "airports" and current.runway_length_m != runway)
+        or (catalog == "airports" and getattr(current, "runway_length_m", None) != runway)
         or not current.is_active
     )
 
