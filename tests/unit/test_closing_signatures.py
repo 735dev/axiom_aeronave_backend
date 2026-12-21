@@ -47,7 +47,11 @@ def root(steps, decisions, payload=None):
         code="OP-1",
         type=ticket_type,
         decisions=decisions,
-        payload={"fbo_processed": True} if payload is None else payload,
+        payload=(
+            {"fbo_processed": True, "fbo_name": "caracas_flight_service"}
+            if payload is None
+            else payload
+        ),
     )
 
 

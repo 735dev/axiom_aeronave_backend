@@ -44,9 +44,9 @@ async def _general_manager(api: Api) -> Api:
 
 
 async def _operations_desk(api: Api) -> Api:
-    """The captain marks the FBO. Gerencia General opens the ticket and cannot."""
+    """Gerencia General holds the dispatch instruction (FBO, INAC). The crew does not."""
     session = Api(api.app)
-    response = await session.login("piloto@transvalor.com")
+    response = await session.login("gerencia@transvalor.com")
     assert response.status_code == 200, response.text
     return Api(api.app, session.ip, response.json()["token"])
 
@@ -55,7 +55,7 @@ async def make_operation(api: Api, title: str = "Vuelo de prueba", **payload) ->
     """Creates an operation. A caller without `tickets.create.operation` is not the opener:
     Gerencia General creates it so the rest of the test still has an expediente.
 
-    `fbo_processed` belongs to the instruction, which the crew edits after the opening.
+    `fbo_processed` belongs to the instruction, which Gerencia General edits after the opening.
     """
     slot = dict(payload)
     mark_fbo = "fbo_processed" in slot

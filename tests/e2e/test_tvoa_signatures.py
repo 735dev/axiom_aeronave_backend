@@ -152,12 +152,12 @@ class TestAvsecRole:
         assert (await decide(ops, report, "movement")).status_code == 403
         assert (await decide(admin, report, "diagnosis")).status_code == 201
 
-    async def test_it_signs_only_its_own_signature(self, avsec, ops):
+    async def test_it_signs_only_its_own_signature(self, avsec, ops, general):
         op = await make_operation(ops)
         assert (await decide(avsec, op, "sign_general")).status_code == 403
         assert (await decide(avsec, op, "sign_captain")).status_code == 403
         assert (await sign_step(ops, op, "sign_avsec")).status_code == 201
-        assert (await patch(ops, op, title="otro")).status_code == 200
+        assert (await patch(general, op, title="otro")).status_code == 200
 
 
 class TestOperationsNoLongerSigns:

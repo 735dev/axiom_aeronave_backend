@@ -7,7 +7,7 @@ The seed never overwrites what already exists. Run once per database (harmless t
 2. points the menu entry `passengers` at it (only while it still uses `tickets.view`:
    a later edit made in the roles screen is respected);
 3. grants it to operations, pilot, copilot and admin (the 30 Nov 2026 manifest rule).
-   Removes it from avsec. Gerencia General does not receive it.
+   Grants Gerencia General access for preflight RAV 91 additions.
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ logger = logging.getLogger(__name__)
 PERMISSION = "passengers.view"
 MODULE = "passengers"
 OLD_MENU_PERMISSION = "tickets.view"
-GRANTED_ROLES = ("operations", "pilot", "copilot", "admin")
-# Nombre y cédula del manifiesto: no AVSEC, no Gerencia General, no tierra, no mantenimiento.
-REVOKED_ROLES = ("avsec", "executive", "ground", "maintenance")
+GRANTED_ROLES = ("operations", "pilot", "copilot", "admin", "executive")
+# Manifest identities remain restricted to authorized roles.
+REVOKED_ROLES = ("avsec", "ground", "maintenance")
 
 
 async def run_upgrade(session: AsyncSession) -> SeedReport:

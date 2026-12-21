@@ -74,6 +74,7 @@ class Expense:
     #: At least one reading exists, validated or not.
     has_reading: bool
     receipts: list[Receipt] = field(default_factory=list)
+    support_required: bool = True
 
 
 @dataclass
@@ -195,7 +196,7 @@ def compute(
                 )
             continue
 
-        if expense.supports == 0:
+        if expense.supports == 0 and expense.support_required:
             push(
                 expense,
                 DifferenceKind.EXPENSE_WITHOUT_SUPPORT,

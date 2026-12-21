@@ -382,6 +382,12 @@
     "description": "Multipart upload. Anyone who can view the open ticket may attach one or more files.",
     "prefix_match": true
   },
+  "POST /api/v1/tickets/{id}/attachments/from-operation/": {
+    "access": "permission",
+    "permissions": ["tickets.edit"],
+    "description": "Associate an archived receipt from the parent operation with its expense.",
+    "prefix_match": true
+  },
   "GET /api/v1/tickets/{id}/attachments/{file_id}/download/": {
     "access": "permission",
     "permissions": [
@@ -486,7 +492,8 @@
   "PUT /api/v1/tickets/{id}/passengers/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "tickets.edit",
+      "tickets.correct"
     ],
     "description": "Replaces the manifest; per-type edit permission is checked in the service.",
     "prefix_match": true
@@ -494,7 +501,8 @@
   "POST /api/v1/tickets/{id}/passengers/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "tickets.edit",
+      "tickets.correct"
     ],
     "description": "Same as PUT (the simulator's verb).",
     "prefix_match": true

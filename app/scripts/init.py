@@ -58,12 +58,10 @@ def catalog_needs_refresh(catalog: str, current: Any, item: dict) -> bool:
     if catalog not in REFRESHED_CATALOGS:
         return False
     extra = item.get("extra") or None
-    runway = item.get("runway_length_m") if catalog == "airports" else None
     return (
         current.name != item["name"]
         or (current.extra or None) != extra
         or current.sort_order != item.get("sort_order", 0)
-        or (catalog == "airports" and getattr(current, "runway_length_m", None) != runway)
         or not current.is_active
     )
 
@@ -288,8 +286,6 @@ async def _seed_catalogs(session: AsyncSession, data: SeedData, report: SeedRepo
                 "sort_order": item.get("sort_order", 0),
                 "is_active": True,
             }
-            if key == "airports":
-                refreshed["runway_length_m"] = item.get("runway_length_m")
             await catalogs.update(current.id, refreshed)
             report.add("catalog_items_updated")
 

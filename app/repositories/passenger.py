@@ -97,7 +97,14 @@ class TicketPassengerRepository(TicketRepository):
         self, ticket: Ticket, rows: list[dict[str, Any]]
     ) -> list[TicketPassenger]:
         """Replace the whole manifest in the caller's transaction, and record the change."""
-        before = len(await self.manifest(ticket.id))
+        previous = await self.manifest(ticket.id)
+        before = len(previous)
+        old_marks = {person.document_key: person.traveled for person in previous}
+        changed_marks = sum(
+            row.get("traveled") is not None
+            and row.get("traveled") != old_marks.get(row["document_key"])
+            for row in rows
+        )
         await self.session.execute(
             delete(TicketPassenger).where(TicketPassenger.ticket_id == ticket.id)
         )
@@ -107,11 +114,18 @@ class TicketPassengerRepository(TicketRepository):
         ]
         self.session.add_all(created)
         await self.touch(ticket)
+        changes = [{"field": "passengers", "label": "Personas", "from": before, "to": len(created)}]
+        if changed_marks:
+            changes.append(
+                {
+                    "field": "passengers.traveled",
+                    "label": "Confirmaciones de viaje",
+                    "from": sum(person.traveled is not None for person in previous),
+                    "to": sum(row.get("traveled") is not None for row in rows),
+                }
+            )
         await self._fact(
-            AuditAction.UPDATE,
-            ticket,
-            f"Actualizó el manifiesto de {ticket.code}",
-            [{"field": "passengers", "label": "Personas", "from": before, "to": len(created)}],
+            AuditAction.UPDATE, ticket, f"Actualizó el manifiesto de {ticket.code}", changes
         )
         return await self.manifest(ticket.id)
 

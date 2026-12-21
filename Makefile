@@ -85,6 +85,8 @@ migrate-check: ## Fail if the models differ from the migrations
 ## App
 seed: ## Load seeds.json (idempotent)
 	$(PY) -m app.scripts.init
+expire-operations: ## Expire operations still planned after their day (the API also runs it on a timer)
+	$(PY) -m app.scripts.expire_operations
 
 ## Retention (cron; see docs/RETENCION.md). DRY=--dry-run to count only
 purge-notifications: ## Delete notices past NOTIFICATION_RETENTION_DAYS

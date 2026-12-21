@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from app.config.attachments import OPERATION_RECEIPT_CONCEPTS
 from app.config.closing import (
     CLOSE_AWAITING_MESSAGE,
     CLOSE_MISSING_SIGNATURES,
@@ -18,6 +19,7 @@ from app.config.closing import (
 )
 from app.config.tickets import DecisionValue
 from app.models.ticket import Ticket
+from app.utils.fixed_expenses import marked
 
 
 @dataclass
@@ -44,27 +46,75 @@ def counts_as_committed(ticket: Ticket) -> bool:
 
 
 def role_progress(members: list[Ticket]) -> list[RoleProgress]:
-    """Steps of every member grouped by the responsible role. Any registered decision counts
-    as done: it is the same criterion with which the closing demands the required steps."""
+    """Progress counts the steps that apply to this operation and its work."""
     groups: dict[Any, RoleProgress] = {}
     for ticket in members:
         done = {d.step_code for d in ticket.decisions}
+        signed = {step.code for step in applicable_signing_steps(ticket)}
+        root = getattr(ticket.type, "is_root", False)
+        expense = getattr(ticket.type, "code", None) == "expense"
         for step in ticket.type.steps:
+            if root and step.requires_signature and step.code not in signed:
+                continue
+            if ticket.status.is_final and step.code not in done and not expense:
+                continue
+            if (
+                not step.required
+                and step.code not in done
+                and step.code not in signed
+                and not expense
+            ):
+                continue
             group = groups.setdefault(
                 step.role_id,
                 RoleProgress(step.role_id, getattr(step, "role_name", None) or NO_RESPONSIBLE_ROLE),
             )
             group.total += 1
-            if step.code in done:
+            if step.code in done or (expense and ticket.status.is_final):
                 group.done += 1
             else:
                 group.pending.append(f"{ticket.code} · {step.name}")
     return list(groups.values())
 
 
+def own_duties(
+    progress: list[RoleProgress],
+    found: list[Blocker],
+    members: list[Ticket],
+    role_id: UUID,
+) -> tuple[list[RoleProgress], list[Blocker]]:
+    """Only what falls to `role_id`: its progress row and the blockers it must clear.
+
+    A step blocker belongs to the step's role; any other one, to the role the ticket is
+    assigned to. Display only: the closing act still checks the whole list."""
+    by_id = {ticket.id: ticket for ticket in members}
+
+    def owner(blocker: Blocker) -> UUID | None:
+        ticket = by_id.get(blocker.ticket_id)
+        if ticket is None:
+            return None
+        if blocker.step_code:
+            step = next((s for s in ticket.type.steps if s.code == blocker.step_code), None)
+            return step.role_id if step is not None else None
+        return ticket.assigned_role_id
+
+    return (
+        [row for row in progress if row.role_id == role_id],
+        [blocker for blocker in found if owner(blocker) == role_id],
+    )
+
+
+def expense_requires_receipt(payload: dict[str, Any]) -> bool:
+    return payload.get("concept") != "towing" and payload.get("source") != "fixed"
+
+
 def needs_support(ticket: Ticket) -> bool:
     """An expense-like child: it carries money and its type has a file field."""
-    return ticket.amount is not None and any(f.type == "file" for f in ticket.type.fields)
+    return (
+        expense_requires_receipt(getattr(ticket, "payload", None) or {})
+        and ticket.amount is not None
+        and any(f.type == "file" for f in ticket.type.fields)
+    )
 
 
 AVSEC_SIGNATURE = "sign_avsec"
@@ -75,7 +125,7 @@ def applicable_signing_steps(root: Ticket) -> list[Any]:
     """AVSEC signs only when the flight goes through an FBO. The station step stays optional."""
     steps = list(root.type.signing_steps)
     payload = getattr(root, "payload", None) or {}
-    if payload.get(FBO_FLAG) is True:
+    if payload.get(FBO_FLAG) is True and payload.get("fbo_name"):
         return steps
     return [step for step in steps if step.code != AVSEC_SIGNATURE]
 
@@ -116,7 +166,9 @@ def blockers(
                 )
             )
     for child in children:
-        if not child.status.is_final and child.type.blocks_parent_close:
+        if not child.status.is_final and (
+            child.type.blocks_parent_close or getattr(child.type, "code", None) == "expense"
+        ):
             found.append(Blocker(BlockerKind.UNRESOLVED_CHILD, child.id, child.code))
     for child in children:
         if (
@@ -125,6 +177,33 @@ def blockers(
             and support_counts.get(child.id, 0) == 0
         ):
             found.append(Blocker(BlockerKind.EXPENSE_WITHOUT_SUPPORT, child.id, child.code))
+    concepts = {
+        (getattr(child, "payload", None) or {}).get("concept")
+        for child in children
+        if getattr(child.type, "code", None) == "expense" and counts_as_committed(child)
+    }
+    planned = getattr(root, "payload", None) or {}
+    expected = (
+        ("dosa_noted", "dosa", "DOSA"),
+        ("departure_fee_noted", "departure_tax", "Tasa de salida"),
+        ("fuel_requested", "fuel", "Combustible"),
+        ("international_expenses", "international", "Gastos internacionales"),
+    )
+    for flag, concept, label in expected:
+        if marked(planned.get(flag), False) and concept not in concepts:
+            found.append(Blocker(BlockerKind.MISSING_EXPENSE, root.id, root.code, label))
+    linked_documents = {
+        file.document_id
+        for child in children
+        if getattr(child.type, "code", None) == "expense" and counts_as_committed(child)
+        for file in getattr(child, "attachments", [])
+    }
+    for file in getattr(root, "attachments", []):
+        if (
+            file.document_type in OPERATION_RECEIPT_CONCEPTS
+            and file.document_id not in linked_documents
+        ):
+            found.append(Blocker(BlockerKind.UNASSIGNED_RECEIPT, root.id, root.code, file.name))
     for ticket_id, code, name in awaiting:
         found.append(Blocker(BlockerKind.RECEIPT_AWAITING_VALIDATION, ticket_id, code, name))
     return found
@@ -141,6 +220,17 @@ def hard_block_message(found: list[Blocker], skip: frozenset[BlockerKind]) -> st
     no_support = [b for b in hard if b.kind == BlockerKind.EXPENSE_WITHOUT_SUPPORT]
     if no_support:
         return CLOSE_NO_SUPPORT_MESSAGE.format(codes=", ".join(b.ticket_code for b in no_support))
+    missing = [b for b in hard if b.kind == BlockerKind.MISSING_EXPENSE]
+    if missing:
+        return (
+            "Registra los gastos pendientes de la operación: "
+            + ", ".join(b.detail or b.ticket_code for b in missing)
+            + "."
+        )
+    unassigned = [b for b in hard if b.kind == BlockerKind.UNASSIGNED_RECEIPT]
+    if unassigned:
+        names = ", ".join(b.detail or b.ticket_code for b in unassigned)
+        return f"Asocia los comprobantes de la operación a sus gastos: {names}."
     awaiting = [b for b in hard if b.kind == BlockerKind.RECEIPT_AWAITING_VALIDATION]
     if awaiting:
         codes = ", ".join(dict.fromkeys(b.ticket_code for b in awaiting))

@@ -531,7 +531,8 @@ class TestHistory:
 
     async def test_actor_is_the_authenticated_user(self, ops, admin):
         op = await make_operation(admin)
-        await patch(ops, op, title="Del jefe")
+        # The captain writes a field of its own step; the trail names who did it.
+        assert (await patch(ops, op, payload={"route_note": "Del capitán"})).status_code == 200
         me = (await ops.get(f"{API}/auth/me/")).json()["user"]
         update = next(e for e in await history(admin, op) if e["action"] == "update")
         assert update["actor_id"] == me["id"]

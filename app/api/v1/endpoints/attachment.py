@@ -10,6 +10,7 @@ from app.schemas.attachment import (
     AttachmentLink,
     AttachmentRead,
     PendingAttachmentRead,
+    OperationReceiptReference,
     ReadingPreview,
 )
 from app.schemas.common import Page
@@ -64,6 +65,14 @@ class TicketAttachmentController(ContractController):
         if result.replayed:
             response.headers[REPLAY_HEADER] = "true"
         return self.format_response(result.ticket)
+
+    @ticket_router.post(
+        "/{id}/attachments/from-operation/",
+        response_model=TicketRead,
+        summary="Associate an existing operation receipt with its expense",
+    )
+    async def link_operation_receipt(self, id: UUID, data: OperationReceiptReference):
+        return self.format_response(await self.service.link_operation_receipt(id, data.file_id))
 
     @ticket_router.get(
         "/{id}/attachments/{file_id}/download/",

@@ -16,6 +16,8 @@ class BlockerKind(StrEnum):
     PENDING_STEP = "pending_step"
     UNRESOLVED_CHILD = "unresolved_child"
     EXPENSE_WITHOUT_SUPPORT = "expense_without_support"
+    UNASSIGNED_RECEIPT = "unassigned_receipt"
+    MISSING_EXPENSE = "missing_expense"
     RECEIPT_AWAITING_VALIDATION = "receipt_awaiting_validation"
     SIGNATURE = "signature"
 

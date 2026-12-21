@@ -53,8 +53,16 @@ class TicketSupportRepository(ProjectRepository[TicketAttachment]):
 
     async def inventory(self, tickets: list[Ticket]) -> list[SupportItem]:
         by_id = {t.id: t for t in tickets}
-        items: list[SupportItem] = []
+        unique: dict[str, TicketAttachment] = {}
         for file in await self.files(by_id):
+            previous = unique.get(file.document_id)
+            if previous is None or (
+                by_id[file.ticket_id].type.code == "expense"
+                and by_id[file.ticket_id].status.counts_as_committed
+            ):
+                unique[file.document_id] = file
+        items: list[SupportItem] = []
+        for file in unique.values():
             reading = file.extraction
             items.append(
                 SupportItem(

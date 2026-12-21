@@ -15,6 +15,14 @@ from app.schemas.client import PersonDocumentBody, PersonDocumentRead
 from app.schemas.common import OptionalText, RequestModel
 
 
+class PassengerDocumentBody(PersonDocumentBody):
+    attachment_id: UUID | None = None
+
+
+class PassengerDocumentRead(PersonDocumentRead):
+    attachment_id: UUID | None = None
+
+
 class PassengerBody(RequestModel):
     """What a client may set. The comparable forms and the position are the server's."""
 
@@ -32,11 +40,11 @@ class PassengerBody(RequestModel):
     needs_wheelchair: bool = False
     has_minor_permit: bool = False
     birth_record: OptionalText = Field(default=None, max_length=80)
-    documents: list[PersonDocumentBody] = Field(default_factory=list, max_length=12)
+    documents: list[PassengerDocumentBody] = Field(default_factory=list, max_length=12)
     travels_with_parents: bool | None = None
     notarized_permit: OptionalText = Field(default=None, max_length=80)
     disability_note: OptionalText = Field(default=None, max_length=200)
-    traveled: bool = False
+    traveled: bool | None = None
     alights_at: OptionalText = Field(default=None, max_length=10)
     boards_at: OptionalText = Field(default=None, max_length=10)
     leg: OptionalText = Field(default=None, max_length=10)
@@ -62,11 +70,11 @@ class PassengerRead(BaseModel):
     needs_wheelchair: bool = False
     has_minor_permit: bool = False
     birth_record: str | None = None
-    documents: list[PersonDocumentRead] = Field(default_factory=list)
+    documents: list[PassengerDocumentRead] = Field(default_factory=list)
     travels_with_parents: bool | None = None
     notarized_permit: str | None = None
     disability_note: str | None = None
-    traveled: bool = False
+    traveled: bool | None = None
     alights_at: str | None = None
     boards_at: str | None = None
     leg: str | None = None
@@ -96,7 +104,7 @@ class PassengerMatchRead(BaseModel):
     full_name: str
     nationality: str | None = None
     passport: PassportRefRead | None = None
-    documents: list[PersonDocumentRead] = Field(default_factory=list)
+    documents: list[PassengerDocumentRead] = Field(default_factory=list)
     operations: list[PassengerOperationRead]
 
     model_config = ConfigDict(from_attributes=True)

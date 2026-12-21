@@ -46,12 +46,23 @@ async def close_db() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import asyncio
+
+    from app.scripts.expire_operations import sweep_forever
     from app.utils.endpoint_registry import assert_routes_registered
     from app.utils.rate_limit import close_rate_limit_store
 
     assert_routes_registered(app)
+    interval = settings.OPERATION_EXPIRY_INTERVAL_SECONDS
+    expiry = (
+        asyncio.create_task(sweep_forever(interval))
+        if interval > 0 and not _is_test_mode()
+        else None
+    )
     try:
         yield
     finally:
+        if expiry is not None:
+            expiry.cancel()
         await close_rate_limit_store()
         await close_db()

@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.utils.route_order import parse_stops
+
 
 def departure_slot(value: object) -> str | None:
     """`09:30` and `9:30` are the same hour. Anything else is not a slot."""
@@ -60,6 +62,26 @@ def stay_end(data: dict[str, Any]) -> datetime | None:
     return None
 
 
+def _latest_stop(data: dict[str, Any], position: str | None = None) -> datetime | None:
+    fallback = {
+        "outbound": data.get("date"),
+        "after_destination": data.get("destination_date") or data.get("date"),
+        "return": data.get("return_date") or data.get("date"),
+        "after_return": data.get("return_arrival_date")
+        or data.get("return_date")
+        or data.get("date"),
+    }
+    times = []
+    for stop in parse_stops(data.get("stops")):
+        if position is not None and stop["position"] != position:
+            continue
+        day = stop["date"] or fallback[stop["position"]]
+        times.extend(
+            [_stamp(day, stop["time"]), _stamp(stop["departureDate"] or day, stop["departureTime"])]
+        )
+    return max((stamp for stamp in times if stamp is not None), default=None)
+
+
 def occupation(payload: dict[str, Any] | None) -> tuple[datetime, datetime] | None:
     """The person's trip, from departure through the last known point.
 
@@ -75,8 +97,11 @@ def occupation(payload: dict[str, Any] | None) -> tuple[datetime, datetime] | No
     if end is None:
         end = _stamp(data.get("destination_date"), data.get("destination_time"))
     stay = stay_end(data)
+    last_stop = _latest_stop(data)
     if stay is not None and (end is None or stay > end):
         end = stay
+    if last_stop is not None and (end is None or last_stop > end):
+        end = last_stop
     if end is None or end <= start:
         end = start + timedelta(minutes=1)
     return start, end
@@ -109,19 +134,32 @@ def aircraft_spans(payload: dict[str, Any] | None) -> list[tuple[datetime, datet
     arrival = _stamp(data.get("destination_date"), data.get("destination_time"))
     if arrival is None or arrival <= start:
         arrival = start + timedelta(minutes=1)
+    outbound_stop = _latest_stop(data, "outbound")
+    if outbound_stop is not None and outbound_stop > arrival:
+        arrival = outbound_stop
     departing = _stamp(data.get("return_date"), data.get("return_time"))
     landing = _stamp(data.get("return_arrival_date"), data.get("return_arrival_time"))
-    returning = landing if landing is not None and (departing is None or landing > departing) else departing
-    has_range = isinstance(data.get("overnight_from"), str) and bool(data.get("overnight_from").strip())
+    returning = (
+        landing if landing is not None and (departing is None or landing > departing) else departing
+    )
+    has_range = isinstance(data.get("overnight_from"), str) and bool(
+        data.get("overnight_from").strip()
+    )
     exclusive = data.get("exclusive_hold") is True
     if not has_range or exclusive:
         end = stay_end(data) or returning or arrival
         if returning is not None and returning > end:
             end = returning
+        last_stop = _latest_stop(data)
+        if last_stop is not None and last_stop > end:
+            end = last_stop
         if end <= start:
             end = start + timedelta(minutes=1)
         return [(start, end)]
     spans = [(start, arrival)]
+    after_destination = _latest_stop(data, "after_destination")
+    if after_destination is not None and after_destination > arrival:
+        spans.append((arrival, after_destination))
     opened = _stamp(data.get("overnight_from"), _clock(data.get("overnight_from_time"), "00:00"))
     closed = stay_end(data)
     if opened is not None and closed is not None and closed > opened:
@@ -130,6 +168,13 @@ def aircraft_spans(payload: dict[str, Any] | None) -> list[tuple[datetime, datet
         spans.append((departing, landing))
     elif returning is not None and returning > start:
         spans.append((returning, returning + timedelta(minutes=1)))
+    return_stop = _latest_stop(data, "return")
+    if departing is not None and return_stop is not None and return_stop > departing:
+        spans.append((departing, return_stop))
+    after_return = _latest_stop(data, "after_return")
+    return_end = landing or returning or arrival
+    if after_return is not None and after_return > return_end:
+        spans.append((return_end, after_return))
     return _merge(spans)
 
 

@@ -1,8 +1,15 @@
-"""Gerencia General opens the operation. Administración seals the counting close."""
+"""Gerencia General opens the operation and seals the counting close."""
 
 from tests.e2e.closing_support import ready_operation, sign
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import OPERATION, TICKETS, get_ticket, make_operation, next_departure, patch
+from tests.e2e.tickets_support import (
+    OPERATION,
+    TICKETS,
+    get_ticket,
+    make_operation,
+    next_departure,
+    patch,
+)
 
 
 def _open(title: str = "Requerimiento") -> dict:
@@ -45,30 +52,30 @@ class TestWhoOpens:
 
 
 class TestWhoCloses:
-    async def test_operations_cannot_seal_a_ready_operation(self, ops):
+    async def test_only_general_management_seals_a_ready_operation(self, ops, accounting):
         op = await ready_operation(ops)
         await sign(ops, op)
-        refused = await patch(ops, op, status_code="closed")
+        assert (await patch(ops, op, status_code="closed")).status_code == 403
+        refused = await patch(accounting, op, status_code="closed")
         assert refused.status_code == 403
-        assert "Administración" in refused.json()["detail"]
+        assert "Gerencia General" in refused.json()["detail"]
         assert (await get_ticket(ops, op))["status_code"] != "closed"
 
-    async def test_administration_waits_for_the_work_and_then_seals(self, ops, accounting):
+    async def test_general_management_waits_for_the_work_and_then_seals(self, ops, general):
         op = await ready_operation(ops)
-        early = await patch(accounting, op, status_code="closed")
+        early = await patch(general, op, status_code="closed")
         assert early.status_code == 422
         await sign(ops, op)
-        sealed = await patch(accounting, op, status_code="closed")
+        sealed = await patch(general, op, status_code="closed")
         assert sealed.status_code == 200, sealed.text
         assert sealed.json()["status_code"] == "closed"
 
-    async def test_general_management_cannot_seal(self, general):
-        op = await make_operation(general)
-        refused = await patch(general, op, status_code="closed")
-        assert refused.status_code == 403
+    async def test_the_crew_cannot_cancel(self, pilot):
+        op = await make_operation(pilot)
+        assert (await patch(pilot, op, status_code="cancelled")).status_code == 403
 
-    async def test_operations_can_still_cancel(self, ops):
-        op = await make_operation(ops)
-        cancelled = await patch(ops, op, status_code="cancelled")
+    async def test_general_management_can_cancel(self, general):
+        op = await make_operation(general)
+        cancelled = await patch(general, op, status_code="cancelled")
         assert cancelled.status_code == 200, cancelled.text
         assert cancelled.json()["status_code"] == "cancelled"

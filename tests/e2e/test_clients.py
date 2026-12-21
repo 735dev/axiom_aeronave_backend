@@ -69,12 +69,12 @@ class TestClientOnTheOperation:
     async def test_only_a_root_operation_keeps_the_client(self, ops, general, pilot):
         client = await create_client(general)
         op = await make_operation(ops)
-        linked = await patch(ops, op, client_id=client["id"])
+        linked = await patch(general, op, client_id=client["id"])
         assert linked.status_code == 200, linked.text
         assert linked.json()["client_id"] == client["id"]
         assert linked.json()["client_name"] == client["full_name"]
         expense = await make_expense(pilot, op)
-        refused = await patch(ops, expense, client_id=client["id"])
+        refused = await patch(general, expense, client_id=client["id"])
         assert refused.status_code == 422
 
 
@@ -104,7 +104,7 @@ class TestPeople:
     async def test_typing_a_person_on_a_client_operation_fills_the_directory(self, ops, general):
         client = await create_client(general)
         op = await make_operation(ops)
-        assert (await patch(ops, op, client_id=client["id"])).status_code == 200
+        assert (await patch(general, op, client_id=client["id"])).status_code == 200
         number = f"V{uuid.uuid4().int % 10**8:08d}"
         saved = (await put(ops, op, [person("María Directorio", number, birth_date=BORN)])).json()
         assert saved[0]["person_id"]

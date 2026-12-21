@@ -83,7 +83,7 @@ async def seal_closing(context: TicketContext) -> None:
         signature_url=last["signature_url"],
         signed_at=last["signed_at"],
         totals=TotalsRead.model_validate(totals).model_dump(mode="json"),
-        files_count=sum((await service.supports.counts(m.id for m in members)).values()),
+        files_count=len(await service.supports.inventory(members)),
         folder=folder_id_for(ticket.code, ticket.created_at.year),
         signatures=signatures,
     )

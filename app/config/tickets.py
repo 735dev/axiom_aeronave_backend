@@ -148,12 +148,47 @@ PERM_STATUS = "tickets.status"
 #: Correct the status or any field of a ticket. It does not take another role's step.
 PERM_CORRECT = "tickets.correct"
 PERM_DECIDE_ANY = "tickets.decide_any"
+#: The closing summary shows every role's duties; without it, only the caller's role.
+PERM_CLOSING_VIEW_ALL = "closing.view_all"
 PERM_MANAGE_TYPES = "ticket_types.manage"
 #: The client request on an air operation (route, people, catering). Not the crew instruction.
 PERM_OPERATION_REQUEST = "operations.request"
-#: Administración seals a finished air operation. Cancellation does not use this.
+#: The dispatch instruction: FBO, INAC permit and the manifest documents.
+PERM_OPERATION_INSTRUCTION = "operations.instruction"
+#: Gerencia General seals a finished air operation. Cancellation does not use this.
 PERM_OPERATION_SEAL = "operations.seal"
+#: Gerencia reschedules or cancels an operation whose date passed before anyone started it.
+PERM_OPERATION_RESCHEDULE = "operations.reschedule"
 OPERATION_TYPE_CODE = "operation"
+OPERATION_PLANNED = "planned"
+OPERATION_EXPIRED = "expired"
+#: The route as flown. The flight crew adjusts it without holding the client request.
+CREW_ROUTE_KEYS = frozenset(
+    {
+        "service_condition",
+        "origin",
+        "date",
+        "departure_time",
+        "destination",
+        "destination_date",
+        "destination_time",
+        "return_date",
+        "return_time",
+        "return_arrival_date",
+        "return_arrival_time",
+        "return_origin",
+        "return_destination",
+        "return_airport",
+        "overnight_date",
+        "overnight_from",
+        "overnight_from_time",
+        "overnight_until",
+        "overnight_until_time",
+        "stops",
+        "boarding",
+        "leg_alternates",
+    }
+)
 OPERATION_REQUEST_FIELDS = frozenset(
     {
         "aircraft",

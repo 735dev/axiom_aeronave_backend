@@ -177,6 +177,8 @@ class TicketRead(BaseModel):
     status_counts_as_committed: bool
     parent_id: UUID | None = None
     parent_code: str | None = None
+    parent_status_code: str | None = None
+    parent_status_name: str | None = None
     assigned_role_id: UUID | None = None
     assigned_role_name: str | None = None
     assigned_user_id: UUID | None = None
@@ -256,6 +258,8 @@ class TicketRead(BaseModel):
             "status_counts_as_committed": status.counts_as_committed,
             "parent_id": obj.parent_id,
             "parent_code": obj.parent_code,
+            "parent_status_code": obj.parent_status_code,
+            "parent_status_name": obj.parent_status_name,
             "assigned_role_id": obj.assigned_role_id,
             "assigned_role_name": obj.assigned_role_name,
             "assigned_user_id": obj.assigned_user_id,

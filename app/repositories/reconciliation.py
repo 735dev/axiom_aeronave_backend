@@ -107,6 +107,7 @@ class ReconciliationRepository(TicketAnalyticsRepository):
                     amount_base=ticket.amount_base or Decimal(0),
                     base_currency=ticket.base_currency or "",
                     supports=len(mine),
+                    support_required=(ticket.payload or {}).get("concept") != "towing",
                     has_reading=any(f.extraction is not None for f in mine),
                     receipts=self._receipts(ticket, mine),
                 )

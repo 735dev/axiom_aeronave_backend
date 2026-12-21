@@ -46,9 +46,12 @@ from app.utils.person_identity import (
     document_of,
 )
 from app.utils.reservation import occupation, overlaps, passenger_busy_message
-from app.utils.ticket_access import can_edit, viewable_type_codes
+from app.utils.ticket_access import can_correct, can_edit, viewable_type_codes
 
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
+CREW_MANIFEST_MESSAGE = (
+    "La tripulación marca quién viajó. Las personas las agrega o quita Gerencia General."
+)
 
 
 class PassengerService(ProjectService[Ticket]):
@@ -64,8 +67,6 @@ class PassengerService(ProjectService[Ticket]):
         return ticket
 
     def _may_read_people(self) -> bool:
-        # Nombre y cédula del manifiesto: operaciones, pilotos y administración.
-        # Gerencia General ve la cantidad, no la identidad. El superusuario tiene el permiso.
         return "passengers.view" in self.principal.permissions
 
     async def manifest(self, id: UUID) -> list[TicketPassenger]:  # noqa: A002
@@ -98,14 +99,34 @@ class PassengerService(ProjectService[Ticket]):
             raise TicketError(
                 "forbidden", "No tienes permiso para ver el personal de esta operación."
             )
-        if not can_edit(self.principal.permissions, ticket.type.code):
+        payload = ticket.payload or {}
+        existing = await self.repository.manifest(ticket.id)
+        management_preflight = self.principal.role_code == "executive" and can_correct(
+            self.principal.permissions, ticket.type.code
+        )
+        if not can_edit(self.principal.permissions, ticket.type.code) and not management_preflight:
             raise TicketError("forbidden", NO_EDIT_MESSAGE)
         if ticket.status.is_final:
             await self.repository.record_denied(ticket, "actualizar el manifiesto de")
             raise TicketError("locked", f"{ticket.code} está cerrado y no admite cambios.")
-        departed_at = (ticket.payload or {}).get("actual_departure")
-        departed = isinstance(departed_at, str) and bool(departed_at.strip())
+        departed = any(
+            isinstance(payload.get(key), str) and bool(payload[key].strip())
+            for key in ("actual_departure", "actual_arrival")
+        )
+        departed = departed or any(
+            decision.step_code == "requirements" and decision.decision == "done"
+            for decision in ticket.decisions
+        )
         crew = may_mark_manifest(self.principal.role_code)
+        if not departed:
+            reports = await self.repository.children_of(ticket.id, "technical_report")
+            departed = any(
+                any(
+                    isinstance(report.payload.get(key), str) and report.payload[key].strip()
+                    for key in ("actual_departure", "actual_arrival")
+                )
+                for report in reports
+            )
         # After departure only the pilot and the copilot may mark who flew.
         # Everyone else is refused before any other change is considered.
         if departed and not crew:
@@ -117,9 +138,9 @@ class PassengerService(ProjectService[Ticket]):
 
         international = (ticket.payload or {}).get("scope") == "international"
         travel_on = travel_day(ticket.payload) or date.today()
-        existing = await self.repository.manifest(ticket.id)
         previous_traveled = {row.document_key: row.traveled for row in existing}
         aboard = {row.document_key for row in existing}
+        prior_documents = {row.document_key: row.documents or [] for row in existing}
         aboard_ids = {row.person_id for row in existing if row.person_id}
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()
@@ -167,6 +188,23 @@ class PassengerService(ProjectService[Ticket]):
             if problem:
                 raise PassengerError("validation", problem, "passengers")
             key = person_document_key(document, passport, birth_record)
+            previous_documents = {
+                (doc.get("kind"), doc.get("number")): doc.get("attachment_id")
+                for doc in prior_documents.get(key, [])
+                if doc.get("attachment_id")
+            }
+            for doc in documents:
+                attachment_id = doc.get("attachment_id") or previous_documents.get(
+                    (doc["kind"], doc["number"])
+                )
+                if attachment_id:
+                    if not await self.supports.belongs_to(ticket.id, UUID(attachment_id)):
+                        raise PassengerError(
+                            "validation",
+                            "El documento debe pertenecer a esta operación.",
+                            "passengers",
+                        )
+                    doc["attachment_id"] = attachment_id
             label = document or passport or birth_record or ""
             if key in seen:
                 raise PassengerError(
@@ -235,7 +273,9 @@ class PassengerService(ProjectService[Ticket]):
                         bool(item.get("has_disability")), item.get("disability_note")
                     ),
                     "traveled": (
-                        bool(item.get("traveled")) if crew else previous_traveled.get(key, False)
+                        item["traveled"]
+                        if crew and item.get("traveled") is not None
+                        else previous_traveled.get(key)
                     ),
                     "alights_at": where,
                     "boards_at": boards,
@@ -244,12 +284,25 @@ class PassengerService(ProjectService[Ticket]):
                     "document_key": key,
                 }
             )
+        if (
+            management_preflight
+            and existing
+            and payload.get("regime") != "rav_91"
+            and seen != aboard
+        ):
+            raise TicketError(
+                "forbidden", "Gerencia puede añadir pasajeros después del requerimiento en RAV 91."
+            )
         if departed and not self._same_manifest(existing, rows):
             await self.repository.record_denied(ticket, "actualizar el manifiesto de")
             raise TicketError(
                 "locked",
                 "El vuelo ya salió. Las personas se agregan o se quitan antes de la salida.",
             )
+        crew_marks_only = crew and not can_correct(self.principal.permissions, ticket.type.code)
+        if crew_marks_only and not self._same_manifest(existing, rows):
+            await self.repository.record_denied(ticket, "actualizar el manifiesto de")
+            raise TicketError("forbidden", CREW_MANIFEST_MESSAGE)
         payload = dict(ticket.payload or {})
         payload["passenger_mode"] = MODE_PEOPLE
         if rows:
@@ -383,7 +436,10 @@ class PassengerService(ProjectService[Ticket]):
             "passport_number": passport,
             "passport_expires_on": item.get("passport_expires_on"),
             "birth_record": birth_record,
-            "documents": documents,
+            "documents": [
+                {key: value for key, value in doc.items() if key != "attachment_id"}
+                for doc in documents
+            ],
             "travels_with_parents": item.get("travels_with_parents"),
             "notarized_permit": notarized,
             "has_disability": has_disability,

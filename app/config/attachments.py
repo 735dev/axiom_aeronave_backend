@@ -73,3 +73,11 @@ CODIGO_CODES = frozenset(c.value for c in AttachmentCode)
 #: The upload route, which the generic idempotency middleware must not buffer or fingerprint
 #: (a multipart body changes boundary on every retry; the service compares the content hash).
 ATTACHMENT_UPLOAD_SEGMENT = "/attachments/"
+
+# Financial documents already archived by the crew or ground support.
+OPERATION_RECEIPT_CONCEPTS = {
+    "pago_dosa": frozenset({"dosa"}),
+    "soporte_combustible": frozenset({"fuel"}),
+    "factura_viaticos": frozenset({"per_diem"}),
+    "factura_suministros": frozenset({"supplies", "catering", "ice", "other", "ramp", "transfer"}),
+}

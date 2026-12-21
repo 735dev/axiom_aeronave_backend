@@ -2,6 +2,8 @@
 
 import uuid
 
+import pytest_asyncio
+
 from tests.e2e.attachments_support import attach, files_of
 from tests.e2e.closing_support import audit_events, closed_operation
 from tests.e2e.conftest import API
@@ -55,6 +57,30 @@ async def found(api, q: str) -> list[dict]:
     r = await search(api, q)
     assert r.status_code == 200, r.text
     return r.json()["data"]
+
+
+@pytest_asyncio.fixture
+async def ops(logged):
+    """Gerencia General arranges the manifest; the crew only marks who flew."""
+    api, _ = await logged("gerencia@transvalor.com")
+    return api
+
+
+class TestCrewMarksOnly:
+    async def test_the_pilot_cannot_add_people(self, ops, pilot):
+        op = await make_operation(ops)
+        r = await put(pilot, op, [person()])
+        assert r.status_code == 403
+        assert "Gerencia General" in r.json()["detail"]
+        assert await manifest(ops, op) == []
+
+    async def test_the_pilot_marks_who_flew(self, ops, pilot):
+        op = await make_operation(ops)
+        someone = person()
+        assert (await put(ops, op, [someone])).status_code == 200
+        marked = await put(pilot, op, [{**someone, "traveled": True}])
+        assert marked.status_code == 200, marked.text
+        assert (await manifest(ops, op))[0]["traveled"] is True
 
 
 class TestManifest:

@@ -67,13 +67,13 @@ LEAVE = frozenset(
     }
 )
 SYSTEM_READONLY = frozenset({"control_number", "scope"})
-PILOT_FIELDS = frozenset({"flight_time", "actual_departure", "route_note"})
+PILOT_FIELDS = frozenset({"operated_minutes", "actt"})
+PLANNING_EXTRA_FIELDS = frozenset({"crew_inspection", "leg_alternates"})
 OPERATIONS_FIELDS = frozenset(
     {
         "alternate",
         "captain",
         "copilot",
-        "dispatcher",
         "schedule",
         "flight_rules",
         "governing_rav",
@@ -82,6 +82,7 @@ OPERATIONS_FIELDS = frozenset(
 )
 GROUND_FIELDS = frozenset(
     {
+        "dispatcher",
         "ground_support_services",
         "tow_count",
         "foreign_support_services",
@@ -90,7 +91,6 @@ GROUND_FIELDS = frozenset(
         "tow_lines",
         "fuel_requested",
         "fuel_slip",
-        "fuel_slip_file",
     }
 )
 CONDITION_VALUES = frozenset({"round_trip", "drop_off", "pick_up", "stopover", "overnight"})
@@ -116,8 +116,11 @@ SHEET_PRESERVE = ("serial", "year", "pax", "mtow", "cargo")
 DOMESTIC_AIRPORTS = ("SVMI", "CCS", "PZO", "SVBC", "SVSA")
 INTERNATIONAL_AIRPORTS = ("MDPC",)
 GRANTS = {
+    "admin": ("tickets.create.expense",),
     "operations": ("operations.instruction",),
     "pilot": ("operations.crew",),
+    "copilot": ("operations.crew",),
+    "executive": ("passengers.view",),
     "ground": ("operations.ground",),
     "avsec": ("operations.avsec",),
 }
@@ -165,6 +168,7 @@ ORDER = (
     "observations",
     "flight_time",
     "alternate",
+    "leg_alternates",
     "captain",
     "copilot",
     "dispatcher",
@@ -223,6 +227,14 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             width="full",
             help="Solo con la condición Escala. Cada parada tiene aeropuerto, fecha, hora y quién se sube.",
         ),
+        "leg_alternates": _field(
+            key="leg_alternates",
+            label="Alternos por tramo",
+            type="textarea",
+            width="full",
+            help="Aeropuerto de contingencia, fecha y hora de cada tramo. Los registra el piloto.",
+            step_code="planning",
+        ),
         "destination_date": _field(key="destination_date", label="Fecha de destino", type="date"),
         "destination_time": _field(key="destination_time", label="Hora de destino", type="time"),
         "return_date": _field(
@@ -272,7 +284,9 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             help="Personas a bordo, sin la tripulación.",
         ),
         "passengers_minors": _field(key="passengers_minors", label="Menores", type="integer"),
-        "passengers_seniors": _field(key="passengers_seniors", label="Tercera edad", type="integer"),
+        "passengers_seniors": _field(
+            key="passengers_seniors", label="Tercera edad", type="integer"
+        ),
         "boarding": _field(
             key="boarding",
             label="Dónde se suben",
@@ -330,14 +344,25 @@ def _new_fields() -> dict[str, dict[str, Any]]:
             key="actual_departure",
             label="Hora real de salida",
             type="time",
-            step_code=PILOT_STEP,
+            help="Hora efectiva de salida, si ya se conoce.",
+        ),
+        "actual_arrival": _field(
+            key="actual_arrival",
+            label="Hora real de llegada",
+            type="time",
+            help="Confirma la hora efectiva de llegada al finalizar el vuelo.",
+        ),
+        "arrival_next_day": _field(
+            key="arrival_next_day",
+            label="Llegó al día siguiente",
+            type="checkbox",
         ),
         "route_note": _field(
             key="route_note",
             label="Ruta real si cambió",
             type="textarea",
             width="full",
-            step_code=PILOT_STEP,
+            help="Obsoleto: se edita la misma ruta de planificación; el cambio queda en auditoría.",
         ),
         "tow_lines": _field(
             key="tow_lines",
@@ -362,11 +387,49 @@ def _new_fields() -> dict[str, dict[str, Any]]:
         ),
         "fuel_slip_file": _field(
             key="fuel_slip_file",
-            label="Vale de combustible",
+            label="Soporte de combustible",
             type="file",
             width="full",
-            depends_on="when:fuel_requested",
+            step_code=PILOT_STEP,
+            edit_permission="operations.crew",
+        ),
+        "passenger_document": _field(
+            key="passenger_document",
+            label="Documento de pasajero",
+            type="file",
+            width="full",
+        ),
+        "dosa_payment_file": _field(
+            key="dosa_payment_file",
+            label="Comprobante de pago DOSA",
+            type="file",
+            width="full",
+            step_code=PILOT_STEP,
+            edit_permission="operations.crew",
+        ),
+        "per_diem_invoice": _field(
+            key="per_diem_invoice",
+            label="Facturas de viáticos (si hubo)",
+            type="file",
+            width="full",
+            step_code=PILOT_STEP,
+            edit_permission="operations.crew",
+        ),
+        "ground_supplies": _field(
+            key="ground_supplies",
+            label="Suministros de la operación",
+            type="textarea",
+            width="full",
             step_code=GROUND_STEP,
+            edit_permission="operations.ground",
+        ),
+        "cost_invoice": _field(
+            key="cost_invoice",
+            label="Factura de costos de suministros",
+            type="file",
+            width="full",
+            step_code=GROUND_STEP,
+            edit_permission="operations.ground",
         ),
         "avsec_note": _field(
             key="avsec_note",
@@ -407,6 +470,32 @@ PATCHES: dict[str, dict[str, Any]] = {
         "help": "Opcional al planificar. Se reconfirma más adelante.",
     },
     "return_time": {"label": "Hora de retorno"},
+    "dispatcher": {
+        "label": "Nombre del despachador",
+        "required": False,
+        "help": "Quien autorizó el despacho. Lo registra apoyo en tierra, no el piloto.",
+        "step_code": GROUND_STEP,
+    },
+    "crew_inspection": {
+        "label": "Inspección de 360° de la tripulación",
+        "required": False,
+        "help": "La hace la tripulación en planificación, antes de salir. Mantenimiento registra la suya en su paso.",
+        "step_code": "planning",
+    },
+    "operated_minutes": {
+        "label": "Minutos operados (minutos)",
+        "required": False,
+        "read_only": True,
+        "help": "Los calcula el sistema con la salida y la llegada de la ruta (como se voló). Facturación usa esta cifra.",
+        "step_code": PILOT_STEP,
+    },
+    "actt": {
+        "label": "ACTT (décimas de hora)",
+        "required": False,
+        "read_only": True,
+        "help": "Es la misma duración que los minutos operados, en décimas de hora. Cada 0,1 = 6 minutos. 120 minutos = 2,0.",
+        "step_code": PILOT_STEP,
+    },
     "passengers": {
         "label": "Personas",
         "help": "Total de adultos, menores y tercera edad. No se escribe a mano.",
@@ -429,6 +518,9 @@ PATCHES: dict[str, dict[str, Any]] = {
         "depends_on": "aircraft_brand",
         "help": "Sale de la matrícula. No se vuelve a escribir.",
     },
+    "inac_permit": {
+        "help": "Registra el permiso especial cuando corresponda. El estado de torre del aeropuerto se muestra como aviso."
+    },
     "dangerous_goods": {
         "help": "Si es sí, describe la mercancía y adjunta la autorización firmada.",
     },
@@ -445,7 +537,6 @@ PATCHES: dict[str, dict[str, Any]] = {
 
 def upgrade_operation_fields(rows: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """The operation fields this meeting owns. Keys not listed keep their other attributes."""
-    original = [key for key in rows if key not in REMOVED]
     fields = {key: dict(value) for key, value in rows.items() if key not in REMOVED}
     for key, patch in PATCHES.items():
         if key in fields:
@@ -458,12 +549,32 @@ def upgrade_operation_fields(rows: dict[str, dict[str, Any]]) -> list[dict[str, 
     for key in PILOT_FIELDS:
         if key in fields:
             fields[key]["step_code"] = PILOT_STEP
+    for key in PLANNING_EXTRA_FIELDS:
+        if key in fields:
+            fields[key]["step_code"] = "planning"
     for key in OPERATIONS_FIELDS:
         if key in fields:
             fields[key]["step_code"] = "planning"
     for key in GROUND_FIELDS:
         if key in fields:
             fields[key]["step_code"] = GROUND_STEP
+    # Legacy clocks stay on requirements but the UI hides them in favor of the route editor.
+    for key in (
+        "flight_time",
+        "actual_departure",
+        "actual_arrival",
+        "arrival_next_day",
+        "route_note",
+    ):
+        if key in fields:
+            fields[key]["step_code"] = PILOT_STEP
+    if "actual_arrival" in fields:
+        fields["actual_arrival"][
+            "help"
+        ] = "Confirma la hora efectiva de llegada al finalizar el vuelo."
+    for row in fields.values():
+        if row.get("step_code") in ("planning", PILOT_STEP) and not row.get("read_only"):
+            row["edit_permission"] = "operations.crew"
     if "fbo_services" in fields:
         fields["fbo_services"]["depends_on"] = "when:fbo_processed"
     for key, row in fields.items():
@@ -480,7 +591,7 @@ def upgrade_operation_fields(rows: dict[str, dict[str, Any]]) -> list[dict[str, 
             PERM_OPERATION_REQUEST if key in OPERATION_REQUEST_FIELDS else INSTRUCTION
         )
     order = [key for key in ORDER if key in fields]
-    order.extend(key for key in original if key in fields and key not in order)
+    order.extend(key for key in fields if key not in order)
     return [fields[key] for key in order]
 
 
@@ -715,6 +826,11 @@ async def run_upgrade(session: AsyncSession) -> SeedReport:
         if await _airports(session, report):
             await _retarget_route_limits(session, report)
         await _operation_form(session, report)
+        expense_type = await TicketTypeRepository(session).get_by_code("expense")
+        if expense_type is not None and not expense_type.blocks_parent_close:
+            expense_type.blocks_parent_close = True
+            await session.flush()
+            report.add("expense_closing")
         await _payloads(session, report)
     if report.total:
         detail = ", ".join(f"{count} {kind}" for kind, count in sorted(report.created.items()))

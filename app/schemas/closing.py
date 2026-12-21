@@ -70,6 +70,7 @@ class ClosingExpenseRead(BaseModel):
     status: str
     counts: bool
     has_support: bool
+    support_required: bool = True
 
 
 class ClosingMoneyRead(BaseModel):

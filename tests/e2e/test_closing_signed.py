@@ -248,10 +248,10 @@ class TestCloseGuards:
         text = (await close_operation(ops, op)).text
         assert "Traceback" not in text and "sqlalchemy" not in text.lower()
 
-    async def test_cancelling_needs_no_signature_and_leaves_no_stamp(self, ops):
-        await set_signature(ops, "")
+    async def test_cancelling_needs_no_signature_and_leaves_no_stamp(self, ops, general):
+        await set_signature(general, "")
         op = await make_operation(ops)
-        r = await patch(ops, op, status_code="cancelled")
+        r = await patch(general, op, status_code="cancelled")
         assert r.status_code == 200
         assert (await get_ticket(ops, op))["closing"] is None
 

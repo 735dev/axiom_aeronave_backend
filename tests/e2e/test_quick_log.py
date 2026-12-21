@@ -3,7 +3,7 @@
 import uuid
 
 from tests.e2e.attachments_support import attach, files_of
-from tests.e2e.closing_support import closed_operation, resolve_reports
+from tests.e2e.closing_support import closed_operation, decide, resolve_reports
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
     children,
@@ -294,12 +294,13 @@ class TestNoFindings:
     async def test_no_findings_resolves_the_report(self, admin, pilot):
         op = await make_operation(admin)
         [report] = await open_reports(pilot, op)
-        r = await patch(
-            pilot, report, payload={**TIMES, "has_finding": False}, status_code="no_findings"
-        )
-        assert r.status_code == 200
-        assert r.json()["status_is_final"] is True and r.json()["status_code"] == "no_findings"
-        assert r.json()["payload"]["actual_arrival"] == "09:30"
+        # The crew does not move the status: registering its step without a finding does.
+        saved = await patch(pilot, report, payload={**TIMES, "has_finding": False})
+        assert saved.status_code == 200, saved.text
+        assert (await decide(pilot, report, "report")).status_code == 201
+        r = await get_ticket(pilot, report)
+        assert r["status_is_final"] is True and r["status_code"] == "no_findings"
+        assert r["payload"]["actual_arrival"] == "09:30"
 
     async def test_it_does_not_count_as_committed(self, admin):
         op = await make_operation(admin)

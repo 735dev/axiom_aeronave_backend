@@ -206,6 +206,12 @@
       "is_system": true
     },
     {
+      "code": "closing.view_all",
+      "name": "Ver los deberes de todos los roles en el cierre de una operación",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
       "code": "tickets.sign",
       "name": "Firmar el cierre de operaciones con la firma propia",
       "module_code": "tickets",
@@ -356,6 +362,12 @@
       "is_system": true
     },
     {
+      "code": "operations.reschedule",
+      "name": "Reprogramar o anular una operación expirada",
+      "module_code": "tickets",
+      "is_system": true
+    },
+    {
       "code": "operations.request",
       "name": "Editar el requerimiento: matrícula, régimen, servicio, ruta, cliente y personas",
       "module_code": "tickets",
@@ -398,12 +410,9 @@
         "tickets.view",
         "tickets.create",
         "tickets.edit",
-        "tickets.status",
         "notifications.view",
         "tickets.sign",
         "operations.crew",
-        "operations.instruction",
-        "operations.request",
         "catalogs.view",
         "analytics.view",
         "clients.view",
@@ -425,12 +434,9 @@
         "tickets.view",
         "tickets.create",
         "tickets.edit",
-        "tickets.status",
         "notifications.view",
         "tickets.sign",
         "operations.crew",
-        "operations.instruction",
-        "operations.request",
         "catalogs.view",
         "analytics.view",
         "clients.view",
@@ -481,6 +487,7 @@
       "description": "Cierra la operación cuando el trabajo y las firmas están listos.",
       "is_system": false,
       "permissions": [
+        "closing.view_all",
         "tickets.view",
         "tickets.edit",
         "tickets.status",
@@ -492,7 +499,6 @@
         "clients.manage",
         "persons.view",
         "persons.manage",
-        "operations.seal",
         "passengers.view",
         "invoices.view",
         "invoices.manage",
@@ -506,6 +512,7 @@
       "description": "Abre la operación con el requerimiento del cliente y autoriza el trabajo.",
       "is_system": false,
       "permissions": [
+        "closing.view_all",
         "tickets.view",
         "tickets.correct",
         "tickets.status",
@@ -515,12 +522,16 @@
         "tickets.sign",
         "clients.view",
         "clients.manage",
+        "passengers.view",
         "persons.view",
         "persons.manage",
         "operations.request",
+        "operations.reschedule",
         "invoices.view",
         "calendar.view",
-        "calendar.manage"
+        "calendar.manage",
+        "operations.instruction",
+        "operations.seal"
       ]
     },
     {
@@ -543,6 +554,9 @@
     }
   ],
   "role_type_grants": {
+    "admin": [
+      "tickets.create.expense"
+    ],
     "executive": [
       "tickets.create.operation"
     ],
@@ -628,6 +642,16 @@
         "name": "Plataforma",
         "sort_order": 3,
         "is_system": false
+      },
+      {
+        "code": "supplies",
+        "name": "Suministros de operación",
+        "sort_order": 13
+      },
+      {
+        "code": "towing",
+        "name": "Remolques",
+        "sort_order": 12
       },
       {
         "code": "per_diem",
@@ -1690,8 +1714,10 @@
           "type": "text",
           "required": false,
           "width": "half",
+          "help": "Obsoleto: usar minutos operados y ACTT calculados desde la ruta.",
           "step_code": "requirements",
-          "sort_order": 36
+          "sort_order": 36,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "alternate",
@@ -1702,7 +1728,19 @@
           "help": "RAV 135, capítulo D, cuando el vuelo es IFR. Lo fija la tripulación.",
           "catalog": "airports",
           "step_code": "planning",
-          "sort_order": 37
+          "sort_order": 37,
+          "edit_permission": "operations.crew"
+        },
+        {
+          "key": "leg_alternates",
+          "label": "Alternos por tramo",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "help": "Aeropuerto de contingencia, fecha y hora de cada tramo. Los registra el piloto.",
+          "step_code": "planning",
+          "sort_order": 37,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "captain",
@@ -1713,7 +1751,8 @@
           "help": "La tripulación confirma la ficha, o la cambia si alguien no va.",
           "catalog": "users:pilot",
           "step_code": "planning",
-          "sort_order": 38
+          "sort_order": 38,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "copilot",
@@ -1724,7 +1763,8 @@
           "help": "Sale de la tripulación fija de la matrícula. Rol Copiloto.",
           "catalog": "users:copilot",
           "step_code": "planning",
-          "sort_order": 39
+          "sort_order": 39,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "dispatcher",
@@ -1732,8 +1772,9 @@
           "type": "text",
           "required": false,
           "width": "half",
-          "step_code": "planning",
-          "sort_order": 40
+          "help": "Quien autorizó el despacho. Lo registra apoyo en tierra, no el piloto.",
+          "step_code": "ground",
+          "sort_order": 46
         },
         {
           "key": "animal_permit",
@@ -1751,7 +1792,7 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
-          "help": "Hace falta cuando la ruta pasa por un aeropuerto no controlado. Se pide al INAC con 24 horas.",
+          "help": "Registra el permiso especial cuando corresponda. El estado de torre del aeropuerto se muestra como aviso.",
           "edit_permission": "operations.request",
           "sort_order": 41
         },
@@ -1783,7 +1824,8 @@
             }
           ],
           "step_code": "planning",
-          "sort_order": 41
+          "sort_order": 41,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "flight_rules",
@@ -1803,7 +1845,8 @@
             }
           ],
           "step_code": "planning",
-          "sort_order": 42
+          "sort_order": 42,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "governing_rav",
@@ -1831,7 +1874,8 @@
             }
           ],
           "step_code": "planning",
-          "sort_order": 43
+          "sort_order": 43,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "actual_departure",
@@ -1839,8 +1883,10 @@
           "type": "time",
           "required": false,
           "width": "half",
+          "help": "Hora efectiva de salida, si ya se conoce.",
           "step_code": "requirements",
-          "sort_order": 44
+          "sort_order": 44,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "actual_arrival",
@@ -1848,9 +1894,10 @@
           "type": "time",
           "required": false,
           "width": "half",
-          "help": "Con la salida real el sistema calcula los minutos operados y el ACTT.",
+          "help": "Confirma la hora efectiva de llegada al finalizar el vuelo.",
           "step_code": "requirements",
-          "sort_order": 441
+          "sort_order": 441,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "arrival_next_day",
@@ -1858,28 +1905,30 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
+          "help": "Legado. Si las fechas de la ruta cruzan medianoche, el sistema lo deduce.",
           "step_code": "requirements",
-          "sort_order": 442
+          "sort_order": 442,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "operated_minutes",
-          "label": "Minutos operados",
+          "label": "Minutos operados (minutos)",
           "type": "integer",
           "required": false,
           "read_only": true,
           "width": "half",
-          "help": "Los calcula el sistema con la salida y la llegada reales. Facturación usa esta cifra.",
+          "help": "Los calcula el sistema con la salida y la llegada de la ruta (como se voló). Facturación usa esta cifra.",
           "step_code": "requirements",
           "sort_order": 443
         },
         {
           "key": "actt",
-          "label": "ACTT",
+          "label": "ACTT (décimas de hora)",
           "type": "text",
           "required": false,
           "read_only": true,
           "width": "half",
-          "help": "Sale de los minutos operados. Cada 0,1 son 6 minutos. 120 minutos son 2,0.",
+          "help": "Es la misma duración que los minutos operados, en décimas de hora. Cada 0,1 = 6 minutos. 120 minutos = 2,0.",
           "step_code": "requirements",
           "sort_order": 444
         },
@@ -1889,8 +1938,10 @@
           "type": "textarea",
           "required": false,
           "width": "full",
+          "help": "Obsoleto: se edita la misma ruta de planificación; el cambio queda en auditoría.",
           "step_code": "requirements",
-          "sort_order": 45
+          "sort_order": 45,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "fbo_services",
@@ -1918,7 +1969,8 @@
           ],
           "depends_on": "when:fbo_processed",
           "step_code": "planning",
-          "sort_order": 46
+          "sort_order": 46,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "ground_support_services",
@@ -1958,7 +2010,7 @@
           "type": "textarea",
           "required": false,
           "width": "full",
-          "help": "Un remolque por línea: fecha, operador y descripción. El comprobante se adjunta en los comentarios. El monto espera el tabulador del proveedor.",
+          "help": "Un remolque por línea: fecha, operador y descripción. Los remolques no requieren factura por ahora. El monto espera el tabulador del proveedor.",
           "step_code": "ground",
           "sort_order": 49
         },
@@ -2062,13 +2114,13 @@
         },
         {
           "key": "fuel_slip_file",
-          "label": "Vale de combustible",
+          "label": "Soporte de combustible",
           "type": "file",
           "required": false,
           "width": "full",
-          "depends_on": "when:fuel_requested",
-          "step_code": "ground",
-          "sort_order": 56
+          "step_code": "requirements",
+          "sort_order": 56,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "avsec_note",
@@ -2088,7 +2140,8 @@
           "width": "half",
           "help": "Lo marca la tripulación. Mantenimiento cierra la disponibilidad y el código.",
           "step_code": "requirements",
-          "sort_order": 58
+          "sort_order": 58,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "aircraft_availability",
@@ -2126,7 +2179,8 @@
           "width": "full",
           "help": "Lo escribe la tripulación, en palabras. El código lo cierra mantenimiento.",
           "step_code": "requirements",
-          "sort_order": 61
+          "sort_order": 61,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "crew_inspection",
@@ -2134,9 +2188,10 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
-          "help": "La hace la tripulación. Mantenimiento registra la suya en su paso.",
-          "step_code": "requirements",
-          "sort_order": 70
+          "help": "La hace la tripulación en planificación, antes de salir. Mantenimiento registra la suya en su paso.",
+          "step_code": "planning",
+          "sort_order": 70,
+          "edit_permission": "operations.crew"
         },
         {
           "key": "dosa_noted",
@@ -2145,7 +2200,7 @@
           "required": false,
           "width": "half",
           "help": "Se marca aquí. El monto va en el gasto.",
-          "edit_permission": "operations.instruction",
+          "edit_permission": "operations.crew",
           "step_code": "planning",
           "sort_order": 71
         },
@@ -2156,7 +2211,7 @@
           "required": false,
           "width": "half",
           "help": "Se marca aquí. El monto lo carga administración en el gasto.",
-          "edit_permission": "operations.instruction",
+          "edit_permission": "operations.crew",
           "step_code": "planning",
           "sort_order": 72
         },
@@ -2167,7 +2222,7 @@
           "required": false,
           "width": "half",
           "help": "Litros según la ruta. El precio no se escribe aquí.",
-          "edit_permission": "operations.instruction",
+          "edit_permission": "operations.crew",
           "step_code": "planning",
           "sort_order": 73
         },
@@ -2178,7 +2233,7 @@
           "required": false,
           "width": "half",
           "help": "Cuando la operación es internacional. El monto va en el gasto.",
-          "edit_permission": "operations.instruction",
+          "edit_permission": "operations.crew",
           "step_code": "planning",
           "sort_order": 74
         },
@@ -2224,6 +2279,54 @@
           "help": "Administración marca que la rendición está lista. El monto de cada gasto va en el gasto.",
           "step_code": "administration",
           "sort_order": 78
+        },
+        {
+          "key": "passenger_document",
+          "label": "Documento de pasajero",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "sort_order": 84
+        },
+        {
+          "key": "dosa_payment_file",
+          "label": "Comprobante de pago DOSA",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "step_code": "requirements",
+          "edit_permission": "operations.crew",
+          "sort_order": 80
+        },
+        {
+          "key": "per_diem_invoice",
+          "label": "Facturas de viáticos (si hubo)",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "step_code": "requirements",
+          "edit_permission": "operations.crew",
+          "sort_order": 81
+        },
+        {
+          "key": "ground_supplies",
+          "label": "Suministros de la operación",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "step_code": "ground",
+          "edit_permission": "operations.ground",
+          "sort_order": 83
+        },
+        {
+          "key": "cost_invoice",
+          "label": "Factura de costos de suministros",
+          "type": "file",
+          "required": false,
+          "width": "full",
+          "step_code": "ground",
+          "edit_permission": "operations.ground",
+          "sort_order": 82
         }
       ],
       "statuses": [
@@ -2281,6 +2384,15 @@
           "sort_order": 5,
           "is_initial": false,
           "is_final": true,
+          "counts_as_committed": false
+        },
+        {
+          "code": "expired",
+          "name": "Expirada",
+          "color": "danger",
+          "sort_order": 6,
+          "is_initial": false,
+          "is_final": false,
           "counts_as_committed": false
         }
       ],
@@ -2368,7 +2480,7 @@
       "is_root": false,
       "child_type_codes": [],
       "default_role_code": "pilot",
-      "blocks_parent_close": false,
+      "blocks_parent_close": true,
       "relation_kinds": [
         "aircraft",
         "service"

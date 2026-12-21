@@ -53,7 +53,7 @@ class TicketPassenger(IdMixin, TimestampMixin, Base):
     notarized_permit: Mapped[str | None] = mapped_column(String(80))
     disability_note: Mapped[str | None] = mapped_column(String(200))
     # Manifest mark. Only the pilot and the copilot change it.
-    traveled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    traveled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Airport where this person gets off. Empty means the final destination.
     alights_at: Mapped[str | None] = mapped_column(String(10))
     # Airport where this person is picked up. Empty means the origin of the outbound leg.

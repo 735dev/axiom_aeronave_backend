@@ -16,6 +16,7 @@ from app.config.tickets import (
     DECISION_LABELS,
     TICKET_CODE_PREFIX,
 )
+from app.models.passenger import TicketPassenger
 from app.models.ticket import (
     Ticket,
     TicketComment,
@@ -107,7 +108,7 @@ class TicketRepository(AuditedRepository[Ticket]):
             .join(TicketTypeStatus, TicketTypeStatus.id == Ticket.status_id)
             .where(
                 Ticket.parent_id == parent_id,
-                TicketType.blocks_parent_close.is_(True),
+                or_(TicketType.blocks_parent_close.is_(True), TicketType.code == "expense"),
                 TicketTypeStatus.is_final.is_(False),
             )
             .order_by(Ticket.code)
@@ -121,6 +122,14 @@ class TicketRepository(AuditedRepository[Ticket]):
                 TicketType.code == type_code
             )
         return list((await self.session.execute(query.order_by(Ticket.code))).scalars().all())
+
+    async def manifest_has_pending_confirmation(self, ticket_id: Any) -> bool:
+        query = (
+            select(TicketPassenger.id)
+            .where(TicketPassenger.ticket_id == ticket_id, TicketPassenger.traveled.is_(None))
+            .limit(1)
+        )
+        return (await self.session.execute(query)).first() is not None
 
     async def get_internal(self, record_id: Any) -> Ticket | None:
         return await self.session.get(Ticket, record_id)

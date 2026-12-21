@@ -22,6 +22,7 @@ from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 from app.config.attachments import (
     LINK_TTL_SECONDS,
     MAX_FILES_PER_TICKET,
+    OPERATION_RECEIPT_CONCEPTS,
     PROVIDER_BLACKBOX,
     READABLE_KINDS,
     AttachmentCode,
@@ -178,6 +179,39 @@ class AttachmentService(ProjectService[TicketAttachment]):
         info = inspect_upload(raw_name, content)
         field = self._file_field(ticket.type, field_key)
         actor = self.principal
+        payload = ticket.payload or {}
+        selected_fbo = payload.get("fbo_processed") is True and bool(payload.get("fbo_name"))
+        if (
+            ticket.type.code == "operation"
+            and actor.role_code == "ground"
+            and not selected_fbo
+            and field.key != "cost_invoice"
+        ):
+            raise AttachmentError(
+                "forbidden", "Sin FBO, apoyo en tierra adjunta la factura de costos."
+            )
+        if (
+            ticket.type.code == "operation"
+            and field.key == "passenger_document"
+            and "passengers.view" not in actor.permissions
+        ):
+            raise AttachmentError(
+                "forbidden", "No tienes permiso para adjuntar documentos de pasajeros."
+            )
+        if ticket.type.code == "operation" and field.key in {
+            "dosa_payment_file",
+            "fuel_slip_file",
+            "per_diem_invoice",
+            "cost_invoice",
+        }:
+            required = "operations.ground" if field.key == "cost_invoice" else "operations.crew"
+            can_decide = {"tickets.edit", "tickets.decide_any"}.issubset(actor.permissions)
+            if required not in actor.permissions and not can_decide:
+                raise AttachmentError("forbidden", "Este comprobante corresponde a otro rol.")
+            if field.key == "cost_invoice" and selected_fbo:
+                raise AttachmentError(
+                    "validation", "La factura de suministros aplica cuando no hay FBO."
+                )
         digest = hashlib.sha256(content).hexdigest()
 
         replay = await self._known_upload(ticket, actor.user_id, key, digest, field.key)
@@ -245,6 +279,59 @@ class AttachmentService(ProjectService[TicketAttachment]):
             TicketEvent.ATTACHMENT_ADDED, ticket, reading=reading, file_name=info.name
         )
         return UploadResult(ticket)
+
+    async def link_operation_receipt(self, id: UUID, file_id: UUID) -> Ticket:
+        """Reuse a single archived original, with an explicit reference on the expense."""
+        visible = await self.tickets.visible_ticket(id)
+        if visible.type.code != "expense" or not visible.parent_id:
+            raise AttachmentError("validation", "Selecciona un gasto asociado a una operación.")
+        operation = await self.tickets.open_for_share(visible.parent_id, "asociar comprobantes en")
+        ticket = await self.tickets.open_for_change(id, "asociar un comprobante a", fresh=True)
+        source = await self.repository.get_of_ticket(operation.id, file_id)
+        if source is None:
+            raise NotFoundException("comprobante no encontrado")
+        concepts = OPERATION_RECEIPT_CONCEPTS.get(source.document_type)
+        generic = source.document_type == "adjunto" and source.field_key == "attachments"
+        if not generic and (not concepts or (ticket.payload or {}).get("concept") not in concepts):
+            raise AttachmentError(
+                "validation", "El comprobante no corresponde al concepto del gasto."
+            )
+        linked = await self.repository.expense_reference(operation.id, source.document_id)
+        if linked:
+            if linked.ticket_id == ticket.id:
+                return ticket
+            raise AttachmentError(
+                "validation", "Este comprobante ya está asociado a otro gasto vigente."
+            )
+        if (
+            ticket.attachments_count + await self.repository.slots_of_ticket(ticket.id)
+            >= MAX_FILES_PER_TICKET
+        ):
+            raise AttachmentError(AttachmentCode.LIMIT, "El gasto alcanzó el límite de archivos.")
+        actor = self.principal
+        document_type = "comprobante" if generic else source.document_type
+        await self.repository.add(
+            ticket,
+            {
+                "name": source.name,
+                "mime": source.mime,
+                "size": source.size,
+                "document_type": document_type,
+                "field_key": "support",
+                "sequence": await self.repository.next_sequence(ticket.id, document_type),
+                "provider": source.provider,
+                "document_id": source.document_id,
+                "folder": source.folder,
+                "filename": source.filename,
+                "sha256": source.sha256,
+                "uploaded_by_id": actor.user_id,
+                "uploaded_by": actor.full_name,
+            },
+        )
+        await self.repository.record_attached(ticket, source.name, None)
+        await self.tickets.reevaluate_rules(ticket)
+        await self.tickets.fire(TicketEvent.ATTACHMENT_ADDED, ticket, file_name=source.name)
+        return ticket
 
     async def _compensate(self, slot_id: UUID) -> None:
         try:
@@ -443,6 +530,11 @@ class AttachmentService(ProjectService[TicketAttachment]):
         attachment = await self.repository.get_of_ticket(ticket.id, attachment_id)
         if attachment is None:
             raise NotFoundException("archivo no encontrado")
+        if ticket.type.code == "operation":
+            if await self.repository.expense_reference(ticket.id, attachment.document_id):
+                raise AttachmentError(
+                    "validation", "El comprobante está asociado a un gasto vigente."
+                )
         await self.extractions.discard_unvalidated_of_attachment(attachment.id)
         await self.repository.mark_removed(ticket, attachment, self.principal.full_name)
         await self.repository.record_removed(ticket, attachment)

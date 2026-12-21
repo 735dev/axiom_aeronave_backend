@@ -9,7 +9,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.config.attachments import FOLDER_PREFIX
+from app.schemas.common import RequestModel
 from app.schemas.reading import ExtractedFieldRead, ExtractionRead
+
+
+class OperationReceiptReference(RequestModel):
+    file_id: UUID
 
 
 class AttachmentStorage(BaseModel):

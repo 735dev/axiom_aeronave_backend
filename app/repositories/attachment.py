@@ -11,7 +11,7 @@ from sqlalchemy.sql import Select
 
 from app.config.audit import AuditAction, AuditEntity
 from app.models.attachment import AttachmentUpload, TicketAttachment
-from app.models.ticket import Ticket, TicketExtraction, TicketType
+from app.models.ticket import Ticket, TicketExtraction, TicketType, TicketTypeStatus
 from app.repositories.audit_trail import AuditEntry
 from app.repositories.base import AuditedRepository
 from app.utils.ticket_access import viewable_type_codes
@@ -161,6 +161,25 @@ class AttachmentRepository(AuditedRepository[TicketAttachment]):
             delete(AttachmentUpload).where(AttachmentUpload.created_at < cutoff)
         )
         return int(result.rowcount or 0)
+
+    async def expense_reference(
+        self, operation_id: Any, document_id: str
+    ) -> TicketAttachment | None:
+        query = (
+            select(TicketAttachment)
+            .join(Ticket, Ticket.id == TicketAttachment.ticket_id)
+            .join(TicketType, TicketType.id == Ticket.type_id)
+            .join(TicketTypeStatus, TicketTypeStatus.id == Ticket.status_id)
+            .where(
+                Ticket.parent_id == operation_id,
+                TicketType.code == "expense",
+                TicketTypeStatus.counts_as_committed.is_(True),
+                TicketAttachment.document_id == document_id,
+                TicketAttachment.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
+        return (await self.session.execute(query)).scalars().first()
 
     # --- writes ---------------------------------------------------------------------------
 

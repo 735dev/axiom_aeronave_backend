@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     IDEMPOTENCY_TTL_SECONDS: int = Field(default=7 * 24 * 3600, ge=1)
     IDEMPOTENCY_PURGE_INTERVAL_SECONDS: int = Field(default=600, ge=1)
 
+    # An operation still planned after its day expires. The API sweeps on this interval;
+    # 0 leaves it to cron (`python -m app.scripts.expire_operations`).
+    OPERATION_EXPIRY_INTERVAL_SECONDS: int = Field(default=900, ge=0)
+
     # Retention policy (days). 0 disables the purge of that data. The purges are explicit
     # scripts (cron), never an implicit side effect of a request. See docs/RETENCION.md.
     NOTIFICATION_RETENTION_DAYS: int = Field(default=90, ge=0)

@@ -79,8 +79,10 @@ async def technical_reports(api: Api, op: dict) -> list[dict]:
 
 async def resolve_reports(api: Api, op: dict) -> None:
     """'Sin novedad' on the technical report(s) of the operation."""
+    # The crew no longer moves a status by hand: the superuser closes the report here.
+    superuser = await _superuser(api)
     for report in await technical_reports(api, op):
-        r = await patch(api, report, status_code="no_findings")
+        r = await patch(superuser, report, status_code="no_findings")
         assert r.status_code == 200, r.text
 
 
@@ -96,6 +98,10 @@ async def ready_operation(api: Api, **payload) -> dict:
     """Operation with every step but the signatures done and its technical report resolved."""
     op = await make_operation(api, fbo_processed=True, **payload)
     actor = await _superuser(api)
+    confirmed = await patch(
+        actor, op, payload={"actual_arrival": "18:00", "fbo_name": "caracas_flight_service"}
+    )
+    assert confirmed.status_code == 200, confirmed.text
     for step in OPERATION_STEPS:
         r = await decide(actor, op, step)
         assert r.status_code == 201, (step, r.text)
@@ -103,23 +109,23 @@ async def ready_operation(api: Api, **payload) -> dict:
     return op
 
 
-async def _administration(api: Api) -> Api:
+async def _gerencia(api: Api) -> Api:
     session = Api(api.app)
-    response = await session.login("admin@transvalor.com")
+    response = await session.login("gerencia@transvalor.com")
     assert response.status_code == 200, response.text
     return Api(api.app, session.ip, response.json()["token"])
 
 
 async def close_operation(api: Api, op: dict | str):
-    """The counting close belongs to Administración.
+    """The counting close belongs to Gerencia General.
 
     A caller that only arranges the expediente does not hold `operations.seal`.
-    This helper seals with Administración in that case, so the older checks
+    This helper seals with Gerencia General in that case, so the older checks
     (signatures, steps, receipts) still run as the person who may close.
     """
     me = await api.get(f"{API}/auth/me/")
     held = set(me.json().get("permissions") or []) if me.status_code == 200 else set()
-    actor = api if "operations.seal" in held else await _administration(api)
+    actor = api if "operations.seal" in held else await _gerencia(api)
     return await patch(actor, op, status_code="closed")
 
 

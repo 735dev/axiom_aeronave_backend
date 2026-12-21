@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from app.utils.route_order import parse_stops
+
 from app.utils.headcount import COUNT_KEYS
 from app.utils.person_identity import travel_day
 
@@ -86,14 +88,10 @@ def pickup_codes(payload: dict[str, Any] | None) -> list[str]:
     origin = str(data.get("origin") or "").strip().upper()
     if origin:
         codes.append(origin)
-    stops = data.get("stops")
-    if isinstance(stops, str):
-        for line in stops.splitlines():
-            part = line.strip().split()
-            if part:
-                code = part[0].strip().upper()
-                if code and code not in codes:
-                    codes.append(code)
+    for stop in parse_stops(data.get("stops")):
+        code = stop["airport"].strip().upper()
+        if stop["position"] == "outbound" and code and code not in codes:
+            codes.append(code)
     return codes
 
 
@@ -120,12 +118,9 @@ def landing_codes(payload: dict[str, Any] | None) -> list[str]:
     """Stop airports, then the final destination. The origin is not a place to get off."""
     data = payload or {}
     codes: list[str] = []
-    stops = data.get("stops")
-    if isinstance(stops, str):
-        for line in stops.splitlines():
-            part = line.strip().split()
-            if part:
-                codes.append(part[0].strip().upper())
+    for stop in parse_stops(data.get("stops")):
+        if stop["position"] == "outbound":
+            codes.append(stop["airport"].strip().upper())
     destination = str(data.get("destination") or "").strip().upper()
     if destination:
         codes.append(destination)

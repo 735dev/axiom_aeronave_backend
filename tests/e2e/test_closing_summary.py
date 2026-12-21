@@ -108,6 +108,48 @@ class TestProgressByRole:
         assert all(r["done"] <= r["total"] for r in (await closing(ops, op))["progress"])
 
 
+class TestDutiesByRole:
+    async def test_the_pilot_sees_only_the_pilot_row(self, pilot):
+        op = await make_operation(pilot)
+        rows = (await closing(pilot, op))["progress"]
+        assert [r["role_name"] for r in rows] == ["Piloto"]
+
+    async def test_maintenance_does_not_see_the_pilot_steps(self, maintenance, pilot):
+        op = await make_operation(pilot)
+        body = await closing(maintenance, op)
+        assert {r["role_name"] for r in body["progress"]} == {"Mantenimiento"}
+        assert not any(b.get("detail") == "Planificación" for b in body["blockers"])
+
+    async def test_the_pilot_blockers_are_its_own_steps(self, pilot, general):
+        op = await make_operation(pilot)
+        mine = (await closing(pilot, op))["blockers"]
+        everything = (await closing(general, op))["blockers"]
+        assert any(b.get("detail") == "Planificación" for b in mine)
+        assert len(mine) < len(everything)
+
+    async def test_gerencia_and_superuser_see_every_role(self, general, admin, pilot):
+        op = await make_operation(pilot)
+        for viewer in (general, admin):
+            names = {r["role_name"] for r in (await closing(viewer, op))["progress"]}
+            assert {"Piloto", "Mantenimiento"} <= names
+
+    async def test_ready_does_not_depend_on_who_asks(self, pilot, general):
+        op = await make_operation(pilot)
+        assert (await closing(pilot, op))["ready"] == (await closing(general, op))["ready"]
+
+    async def test_the_permission_shows_everything_to_any_role(self, new_account, pilot):
+        op = await make_operation(pilot)
+        viewer, _, _ = await new_account(["tickets.view", "closing.view_all"])
+        names = {r["role_name"] for r in (await closing(viewer, op))["progress"]}
+        assert {"Piloto", "Mantenimiento"} <= names
+
+    async def test_a_role_with_no_steps_sees_no_rows(self, new_account, pilot):
+        op = await make_operation(pilot)
+        viewer, _, _ = await new_account(["tickets.view"])
+        body = await closing(viewer, op)
+        assert body["progress"] == [] and body["blockers"] == []
+
+
 class TestExpensesAndTotals:
     async def test_totals_equal_the_totals_endpoint_for_the_operation(self, ops, pilot):
         op = await make_operation(ops)
@@ -264,10 +306,10 @@ class TestBlockers:
         body = await closing(ops, op)
         assert body["blockers"] == [] and body["ready"] is True
 
-    async def test_each_signature_clears_only_its_own_blocker(self, ops):
+    async def test_each_signature_clears_only_its_own_blocker(self, ops, general):
         op = await ready_operation(ops)
         await sign_step(ops, op, "sign_maintenance")
-        left = [b["step_code"] for b in (await closing(ops, op))["blockers"]]
+        left = [b["step_code"] for b in (await closing(general, op))["blockers"]]
         assert left == ["sign_captain", "sign_avsec", "sign_general"]
 
     async def test_a_rejected_expense_needs_no_support(self, ops, pilot):

@@ -424,6 +424,18 @@ _Parent = Ticket.__table__.alias("parent_ticket")
 Ticket.parent_code = column_property(  # type: ignore[attr-defined]
     select(_Parent.c.code).where(_Parent.c.id == Ticket.parent_id).scalar_subquery()
 )
+Ticket.parent_status_code = column_property(  # type: ignore[attr-defined]
+    select(TicketTypeStatus.code)
+    .join(_Parent, _Parent.c.status_id == TicketTypeStatus.id)
+    .where(_Parent.c.id == Ticket.parent_id)
+    .scalar_subquery()
+)
+Ticket.parent_status_name = column_property(  # type: ignore[attr-defined]
+    select(TicketTypeStatus.name)
+    .join(_Parent, _Parent.c.status_id == TicketTypeStatus.id)
+    .where(_Parent.c.id == Ticket.parent_id)
+    .scalar_subquery()
+)
 _Child = Ticket.__table__.alias("child_ticket")
 Ticket.children_count = column_property(  # type: ignore[attr-defined]
     select(func.count(_Child.c.id)).where(_Child.c.parent_id == Ticket.id).scalar_subquery()

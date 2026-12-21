@@ -86,7 +86,7 @@ def fires(rule: RuleLike, facts: Facts) -> bool:
         actual: Decimal | str | None = facts.amount_base
     elif rule.field == RuleField.ATTACHMENTS:
         # A fixed catalog price is the record. It does not need a scanned receipt.
-        if payload.get("source") == "fixed":
+        if payload.get("source") == "fixed" or facts.concept == "towing":
             return False
         actual = str(facts.attachments) if facts.attachments else None
     elif rule.field == RuleField.CONCEPT:

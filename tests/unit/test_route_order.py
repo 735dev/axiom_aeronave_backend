@@ -127,7 +127,10 @@ def test_an_airport_only_stop_is_allowed_until_times_are_set():
 
 
 def test_an_operation_without_an_arrival_still_opens():
-    assert route_order_problem({"date": "2026-12-20", "departure_time": "08:00", "destination": "PZO"}) is None
+    assert (
+        route_order_problem({"date": "2026-12-20", "departure_time": "08:00", "destination": "PZO"})
+        is None
+    )
 
 
 def test_the_approximate_arrival_cannot_precede_the_return_departure():
@@ -185,11 +188,30 @@ def test_the_flight_title_names_the_route():
 
 def test_a_pilot_still_reads_the_route_and_the_people_count():
     fields = [
-        SimpleNamespace(key="origin", step_code=None, edit_permission="operations.request", view_permission=None),
-        SimpleNamespace(key="date", step_code=None, edit_permission="operations.request", view_permission=None),
-        SimpleNamespace(key="passengers", step_code=None, edit_permission="operations.request", view_permission=None),
-        SimpleNamespace(key="captain", step_code="requirements", edit_permission="operations.crew", view_permission=None),
-        SimpleNamespace(key="tow_legs", step_code="ground", edit_permission="operations.ground", view_permission=None),
+        SimpleNamespace(
+            key="origin", step_code=None, edit_permission="operations.request", view_permission=None
+        ),
+        SimpleNamespace(
+            key="date", step_code=None, edit_permission="operations.request", view_permission=None
+        ),
+        SimpleNamespace(
+            key="passengers",
+            step_code=None,
+            edit_permission="operations.request",
+            view_permission=None,
+        ),
+        SimpleNamespace(
+            key="captain",
+            step_code="requirements",
+            edit_permission="operations.crew",
+            view_permission=None,
+        ),
+        SimpleNamespace(
+            key="tow_legs",
+            step_code="ground",
+            edit_permission="operations.ground",
+            view_permission=None,
+        ),
     ]
     seen = visible_payload(
         {
@@ -208,3 +230,41 @@ def test_a_pilot_still_reads_the_route_and_the_people_count():
     assert seen["passengers"] == 3
     assert seen["captain"] == "Ana"
     assert "tow_legs" not in seen
+
+
+def test_stops_are_validated_in_the_selected_part_of_the_flight():
+    from app.utils.reservation import aircraft_spans, occupation
+    from app.utils.route_order import parse_stops
+
+    data = {
+        "date": "2026-12-20",
+        "departure_time": "08:00",
+        "destination": "PZO",
+        "destination_date": "2026-12-20",
+        "destination_time": "10:00",
+        "return_date": "2026-12-20",
+        "return_time": "12:00",
+        "return_destination": "SVCS",
+        "return_arrival_date": "2026-12-20",
+        "return_arrival_time": "14:00",
+        "stops": "SVBC 09:00\nSVSA 11:00 @after_destination\nSVMI 13:00 @return\nSVMC 15:00 @after_return",
+    }
+    assert [row["position"] for row in parse_stops(data["stops"])] == [
+        "outbound",
+        "after_destination",
+        "return",
+        "after_return",
+    ]
+    assert route_order_problem(data) is None
+    assert (
+        route_order_problem({**data, "stops": data["stops"].replace("15:00", "13:00")})[0]
+        == "stops"
+    )
+    assert (
+        route_order_problem({**data, "stops": data["stops"].replace("11:00", "09:30")})[0]
+        == "stops"
+    )
+    expected_end = datetime(2026, 12, 20, 15, 0)
+    assert occupation(data)[1] == expected_end
+    assert aircraft_spans(data)[0][1] == expected_end
+    assert flight_bounds(data, ZONE)[1] == expected_end.replace(tzinfo=ZONE)

@@ -32,7 +32,17 @@ def test_other_catalogs_keep_an_administrator_edit():
 
 
 def test_a_renamed_brand_or_model_keeps_the_administrator_name():
-    current = SimpleNamespace(name="Beechcraft King", extra="beechcraft", sort_order=1, is_active=True)
+    current = SimpleNamespace(
+        name="Beechcraft King", extra="beechcraft", sort_order=1, is_active=True
+    )
     item = {"name": "King Air 200", "extra": "beechcraft", "sort_order": 1}
     assert not catalog_needs_refresh("aircraft_brands", current, item)
     assert not catalog_needs_refresh("aircraft_models", current, item)
+
+
+def test_airport_runway_capacity_remains_editable_after_seed():
+    current = SimpleNamespace(
+        name="Maiquetía", extra="domestic", sort_order=1, is_active=True, runway_length_m=3100
+    )
+    item = {"name": "Maiquetía", "extra": "domestic", "sort_order": 1, "runway_length_m": 3500}
+    assert not catalog_needs_refresh("airports", current, item)

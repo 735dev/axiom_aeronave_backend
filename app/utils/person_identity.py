@@ -160,6 +160,7 @@ def compose_documents(
         number: str | None,
         label: str | None = None,
         file_name: str | None = None,
+        attachment_id: str | None = None,
     ) -> str | None:
         value = (number or "").strip() or (file_name or "").strip()
         if not value:
@@ -177,6 +178,8 @@ def compose_documents(
         stored = (file_name or "").strip()
         if stored:
             item["file_name"] = stored[:200]
+        if attachment_id:
+            item["attachment_id"] = attachment_id
         found.append(item)
         return None
 
@@ -188,6 +191,7 @@ def compose_documents(
             None if raw.get("number") is None else str(raw.get("number")),
             None if raw.get("label") is None else str(raw.get("label")),
             None if raw.get("file_name") is None else str(raw.get("file_name")),
+            None if raw.get("attachment_id") is None else str(raw.get("attachment_id")),
         )
         if problem:
             return problem, []

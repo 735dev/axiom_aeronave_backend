@@ -24,6 +24,7 @@ y de los datos de pasajeros debe fijarla el cliente (Transvalor) con su asesoria
 20 3 * * *  cd /srv/aero && make purge-personal-data
 25 3 * * *  cd /srv/aero && make sweep-uploads
 30 3 * * 0  cd /srv/aero && make audit-archive          # semanal; usa MAINTENANCE_DATABASE_URL
+5  0 * * *  cd /srv/aero && make expire-operations      # respaldo: la API ya lo corre cada OPERATION_EXPIRY_INTERVAL_SECONDS
 ```
 
 Ver antes de ejecutar: `make purge-personal-data DRY=--dry-run`. Con Docker: `docker compose ... exec api python -m app.scripts.<x>`.

@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 
-from app.config.tickets import DecisionValue
+from app.config.tickets import PERM_CLOSING_VIEW_ALL, DecisionValue
 from app.repositories.closing import TicketClosingRepository
 from app.repositories.ticket_analytics import Totals
 from app.repositories.ticket_support import TicketSupportRepository
@@ -51,12 +51,18 @@ class ClosingService(ProjectService[Ticket]):
         for item in inventory:
             by_type[item.document_type] = by_type.get(item.document_type, 0) + 1
 
+        ready = rules.is_ready(blockers)
+        progress = rules.role_progress(members)
+        principal = self.principal
+        if PERM_CLOSING_VIEW_ALL not in principal.permissions:
+            progress, blockers = rules.own_duties(progress, blockers, members, principal.role_id)
+
         stamp = await self.repository.stamp_of(root.id) if root.closing_record else None
         return {
             "ticket_id": root.id,
             "ticket_code": root.code,
             "closed": root.status.is_final,
-            "progress": rules.role_progress(members),
+            "progress": progress,
             "expenses": [
                 {
                     "ticket_id": c.id,
@@ -68,6 +74,7 @@ class ClosingService(ProjectService[Ticket]):
                     "status": c.status.name,
                     "counts": c.status.counts_as_committed,
                     "has_support": counts.get(c.id, 0) > 0,
+                    "support_required": rules.needs_support(c),
                 }
                 for c in children
                 if c.amount is not None
@@ -80,7 +87,7 @@ class ClosingService(ProjectService[Ticket]):
                 {"document_type": k, "count": v} for k, v in sorted(by_type.items())
             ],
             "blockers": blockers,
-            "ready": rules.is_ready(blockers),
+            "ready": ready,
             "signers": await self._signers(root),
             "stamp": await self._stamp(stamp),
         }
