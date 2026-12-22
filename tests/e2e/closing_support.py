@@ -94,15 +94,28 @@ async def _superuser(api: Api) -> Api:
     return Api(api.app, session.ip, response.json()["token"])
 
 
+async def record_preflight(api: Api, operation: dict) -> None:
+    """Record planning and a no-findings inspection before confirming a test flight."""
+    planned = await decide(api, operation, "planning")
+    assert planned.status_code == 201, planned.text
+    inspected = await patch(api, operation, payload={"crew_inspection": True, "preflight_findings": []})
+    assert inspected.status_code == 200, inspected.text
+    confirmed = await decide(api, operation, "preflight")
+    assert confirmed.status_code == 201, confirmed.text
+
+
 async def ready_operation(api: Api, **payload) -> dict:
     """Operation with every step but the signatures done and its technical report resolved."""
     op = await make_operation(api, fbo_processed=True, **payload)
     actor = await _superuser(api)
+    await record_preflight(actor, op)
     confirmed = await patch(
         actor, op, payload={"actual_arrival": "18:00", "fbo_name": "caracas_flight_service"}
     )
     assert confirmed.status_code == 200, confirmed.text
     for step in OPERATION_STEPS:
+        if step == "planning":
+            continue
         r = await decide(actor, op, step)
         assert r.status_code == 201, (step, r.text)
     await resolve_reports(api, op)

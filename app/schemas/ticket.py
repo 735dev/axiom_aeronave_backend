@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.config.attachments import can_view_attachment
 from app.config.tickets import (
     AUTH_NOTE_MAX,
     COMMENT_MAX,
@@ -281,10 +282,18 @@ class TicketRead(BaseModel):
                 held,
                 sees_full=sees_full,
                 own_steps=own_steps,
+                role_code=role_code,
+                type_code=ticket_type.code,
             ),
             "money": money,
             "relations": [
-                {"id": f"rel-{r['kind']}-{r['code']}", **r} for r in (obj.relations or [])
+                {"id": f"rel-{r['kind']}-{r['code']}", **r}
+                for r in (obj.relations or [])
+                if not (
+                    not sees_full
+                    and role_code in {"ground", "maintenance"}
+                    and r["kind"] == RelationKind.AIRPORT.value
+                )
             ],
             "decisions": obj.decisions,
             "comments": obj.comments,
@@ -296,6 +305,6 @@ class TicketRead(BaseModel):
                 else None
             ),
             "attachments": obj.attachments_count,
-            "files": [AttachmentRead.model_validate(a) for a in obj.attachments],
+            "files": [AttachmentRead.model_validate(a) for a in obj.attachments if can_view_attachment(a, held)],
             "children_count": obj.children_count,
         }

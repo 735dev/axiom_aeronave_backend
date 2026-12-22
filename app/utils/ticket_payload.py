@@ -321,6 +321,8 @@ BRIEFING_KEYS = frozenset(
         "return_arrival_time",
         "return_origin",
         "return_destination",
+        "return_airport",
+        "leg_alternates",
         "overnight_date",
         "overnight_from",
         "overnight_from_time",
@@ -340,8 +342,22 @@ BRIEFING_KEYS = frozenset(
         "copilot",
         "alternate",
         "observations",
+        "fbo_processed", "fbo_name", "fbo_services",
+        "fuel_requested", "fuel_quantity",
+        "preflight_maintenance_note", "preflight_airworthy",
     }
 )
+
+GROUND_BRIEFING_KEYS = frozenset({
+    "aircraft", "aircraft_brand", "aircraft_model", "planned_fuel", "catering", "catering_detail",
+    "fbo_processed", "fbo_name", "fbo_services", "off_base", "passengers", "passengers_adults", "passengers_minors",
+    "passengers_seniors", "passenger_mode", "service_type",
+})
+MAINTENANCE_BRIEFING_KEYS = frozenset({
+    "aircraft", "aircraft_brand", "aircraft_model", "crew_inspection", "preflight_findings",
+    "preflight_detail", "preflight_ata_chapter", "aircraft_reported", "failure_description",
+})
+REPORT_FINDING_KEYS = frozenset({"has_finding", "system", "ata_chapter", "ata_failure_code", "description", "observations"})
 
 
 def visible_payload(
@@ -351,6 +367,8 @@ def visible_payload(
     *,
     sees_full: bool = True,
     own_steps: set[str] | None = None,
+    role_code: str | None = None,
+    type_code: str | None = None,
 ) -> dict[str, Any]:
     """What this role may read.
 
@@ -360,15 +378,23 @@ def visible_payload(
     hidden = {f.key for f in fields if f.view_permission and f.view_permission not in held}
     if not sees_full:
         own = own_steps or set()
+        briefing = BRIEFING_KEYS
+        scoped = False
+        if type_code == "operation" and role_code in {"ground", "maintenance"}:
+            briefing = GROUND_BRIEFING_KEYS if role_code == "ground" else MAINTENANCE_BRIEFING_KEYS
+            scoped = True
+        elif type_code == "technical_report" and role_code == "maintenance":
+            briefing = REPORT_FINDING_KEYS
+            scoped = True
         for field in fields:
-            if field.key in BRIEFING_KEYS:
+            if field.key in briefing:
                 continue
             step = (getattr(field, "step_code", None) or "").strip()
             if step and step in own:
                 continue
             if getattr(field, "edit_permission", None) and field.edit_permission in held:
                 continue
-            if not step and not getattr(field, "edit_permission", None):
+            if not scoped and not step and not getattr(field, "edit_permission", None):
                 continue
             hidden.add(field.key)
     return {k: v for k, v in payload.items() if k not in hidden}

@@ -207,12 +207,23 @@ def schedule_label(payload: dict[str, Any] | None) -> str:
     return day_text or hour or ""
 
 
-def occupied_message(aircraft: str, other_code: str, payload: dict[str, Any] | None) -> str:
-    when = schedule_label(payload)
-    moment = f" el {when}" if when else ""
+def occupied_message(
+    aircraft: str,
+    other_code: str,
+    payload: dict[str, Any] | None,
+    window: tuple[datetime, datetime] | None = None,
+) -> str:
+    if window:
+        start, end = window
+        start_label = start.strftime("%Y-%m-%d %H:%M")
+        end_label = end.strftime("%H:%M" if start.date() == end.date() else "%Y-%m-%d %H:%M")
+        moment = f" de {start_label} a {end_label}"
+    else:
+        when = schedule_label(payload)
+        moment = f" el {when}" if when else ""
     return (
         f"{aircraft} está ocupado{moment} ({other_code}). "
-        "No se puede crear el vuelo mientras esa matrícula esté ocupada."
+        "Puedes programar otro vuelo fuera de ese intervalo."
     )
 
 

@@ -44,18 +44,23 @@ def parse_stops(value: object) -> list[dict[str, str]]:
         clock = ""
         position = "outbound"
         clocks = {"departureDate": "", "departureTime": "", "startDate": "", "startTime": ""}
+        extra: dict[str, str] = {}
         for token in rest:
             if token.startswith("@") and token[1:] in STOP_POSITIONS:
                 position = token[1:]
             elif token.startswith("@") and "=" in token and token[1:].split("=", 1)[0] in clocks:
                 key, raw = token[1:].split("=", 1)
                 clocks[key] = raw
+            elif token.startswith("@alternateAirport="):
+                extra["alternateAirport"] = token.split("=", 1)[1]
+            elif token.startswith("@leg="):
+                extra["leg"] = token.split("=", 1)[1]
             elif not day and _DATE.match(token):
                 day = token
             elif not clock and _TIME.match(token):
                 clock = token
         rows.append(
-            {"airport": airport, "date": day, "time": clock, "position": position, **clocks}
+            {"airport": airport, "date": day, "time": clock, "position": position, **clocks, **extra}
         )
     return rows
 

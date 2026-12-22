@@ -12,7 +12,7 @@ from tests.e2e.tickets_support import FUTURE_DAY, make_operation, post_expense, 
 
 
 class TestGeneralOpensTheOperation:
-    async def test_operations_no_longer_opens_it_and_still_cannot_open_an_expense(
+    async def test_crew_cannot_open_the_operation_but_may_record_its_expense(
         self, ops, general
     ):
         refused = await ops.post(
@@ -36,7 +36,7 @@ class TestGeneralOpensTheOperation:
         )
         assert opened.status_code == 201, opened.text
         expense = await post_expense(ops, opened.json())
-        assert expense.status_code == 403
+        assert expense.status_code == 201, expense.text
 
 
 class TestMaintenanceAnswersTechnicalReports:

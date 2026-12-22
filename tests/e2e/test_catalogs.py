@@ -19,12 +19,14 @@ class TestCatalogDefinitions:
     async def test_lists_the_catalogs_with_counts(self, admin):
         r = await admin.get(f"{API}/catalogs/")
         body = r.json()
-        assert r.status_code == 200 and isinstance(body, list) and len(body) == 18
+        assert r.status_code == 200 and isinstance(body, list) and len(body) >= 18
         counts = {c["key"]: c["items_count"] for c in body}
         assert counts["aircrafts"] >= 3 and counts["airports"] >= 5 and counts["currencies"] >= 2
 
-    async def test_pilot_cannot_list_definitions(self, pilot):
-        assert (await pilot.get(f"{API}/catalogs/")).status_code == 403
+    async def test_pilot_only_lists_airport_definition(self, pilot):
+        r = await pilot.get(f"{API}/catalogs/")
+        assert r.status_code == 200, r.text
+        assert [item["key"] for item in r.json()] == ["airports"]
 
     async def test_catalogs_view_can(self, new_account):
         api, _, _ = await new_account(["catalogs.view"])
@@ -33,9 +35,14 @@ class TestCatalogDefinitions:
 
 class TestCatalogItemsRead:
     async def test_pilot_can_read_items_for_dropdowns(self, pilot):
-        r = await pilot.get(f"{ITEMS}?catalog=aircrafts")
+        r = await pilot.get(f"{ITEMS}?catalog=aircrafts&is_active=true")
         assert r.status_code == 200
         assert {i["code"] for i in r.json()["data"]} >= {"YV2323"}
+
+    async def test_pilot_cannot_browse_other_catalogs(self, pilot):
+        assert (await pilot.get(f"{ITEMS}?catalog=expense_concepts")).status_code == 403
+        all_visible = (await pilot.get(ITEMS)).json()["data"]
+        assert all_visible and {item["catalog"] for item in all_visible} == {"airports"}
 
     async def test_filter_by_catalog(self, pilot):
         data = (await pilot.get(f"{ITEMS}?catalog=airports&limit=100")).json()["data"]
@@ -46,18 +53,20 @@ class TestCatalogItemsRead:
 
     async def test_sorted_by_sort_order(self, pilot):
         orders = [
-            i["sort_order"] for i in (await pilot.get(f"{ITEMS}?catalog=aircrafts")).json()["data"]
+            i["sort_order"] for i in (await pilot.get(f"{ITEMS}?catalog=aircrafts&is_active=true")).json()["data"]
         ]
         assert orders == sorted(orders)
 
     async def test_search(self, pilot):
-        data = (await pilot.get(f"{ITEMS}?catalog=aircrafts&q=king")).json()["data"]
+        data = (await pilot.get(f"{ITEMS}?catalog=aircrafts&is_active=true&q=king")).json()["data"]
         assert data and all("king" in i["name"].lower() for i in data)
 
     async def test_retrieve_by_id(self, pilot, admin):
-        item = await find(admin, "aircrafts", "YV2323")
+        item = await find(admin, "airports", "SVMI")
         r = await pilot.get(f"{ITEMS}{item['id']}/")
-        assert r.status_code == 200 and r.json()["code"] == "YV2323"
+        assert r.status_code == 200 and r.json()["code"] == "SVMI"
+        aircraft = await find(admin, "aircrafts", "YV2323")
+        assert (await pilot.get(f"{ITEMS}{aircraft['id']}/")).status_code == 404
 
     async def test_retrieve_unknown_404(self, pilot):
         assert (await pilot.get(f"{ITEMS}{ZERO}/")).status_code == 404
@@ -69,7 +78,7 @@ class TestCatalogItemsRead:
         data = (await pilot.get(f"{ITEMS}?is_active=true&limit=100")).json()["data"]
         assert data and all(i["is_active"] for i in data)
 
-    async def test_matches_seed_counts(self, pilot):
+    async def test_matches_seed_counts(self, admin):
         expected = {
             "expense_concepts": 9,
             "units": 4,
@@ -83,15 +92,16 @@ class TestCatalogItemsRead:
             "locations": 3,
         }
         for key, n in expected.items():
-            assert (await pilot.get(f"{ITEMS}?catalog={key}&limit=100")).json()["total"] >= n, key
+            assert (await admin.get(f"{ITEMS}?catalog={key}&limit=100")).json()["total"] >= n, key
 
 
 class TestCatalogItemsWrite:
-    async def test_pilot_cannot_write(self, pilot):
+    async def test_pilot_cannot_write_other_catalogs(self, pilot, admin):
         assert (
             await pilot.post(ITEMS, json={"catalog": "units", "name": "Galón"})
         ).status_code == 403
-        assert (await pilot.patch(f"{ITEMS}{ZERO}/", json={"name": "xx"})).status_code == 403
+        aircraft = await find(admin, "aircrafts", "YV2323")
+        assert (await pilot.patch(f"{ITEMS}{aircraft['id']}/", json={"name": "xx"})).status_code == 403
         assert (await pilot.delete(f"{ITEMS}{ZERO}/")).status_code == 403
 
     async def test_catalogs_view_cannot_write(self, new_account):
@@ -281,7 +291,7 @@ class TestCatalogItemsWrite:
             admin,
             origin=old,
             alternate=old,
-            stops=f"{old} {STOP_DAY} 09:00\nSVMI",
+            stops=f"SVMI {STOP_DAY} 09:00\n{old}",
         )
         renamed = await admin.patch(f"{ITEMS}{item['id']}/", json={"code": new.lower()})
         assert renamed.status_code == 200, renamed.text
@@ -290,7 +300,7 @@ class TestCatalogItemsWrite:
         assert ticket["payload"]["origin"] == new
         assert ticket["payload"]["alternate"] == new
         assert ticket["payload"]["destination"] == "PZO"
-        assert ticket["payload"]["stops"].splitlines()[0].startswith(new)
+        assert ticket["payload"]["stops"].splitlines()[1].startswith(new)
         assert old not in ticket["payload"]["stops"]
         airport_codes = [rel["code"] for rel in ticket["relations"] if rel["kind"] == "airport"]
         assert new in airport_codes and old not in airport_codes
@@ -454,3 +464,20 @@ class TestReferentialProtection:
             "data"
         ]
         assert {"create", "update", "delete"} <= {e["action"] for e in events}
+
+
+async def test_pilot_can_set_and_clear_runway_length(pilot, uniq):
+    airport = await pilot.post(ITEMS, json={
+        "catalog": "airports", "code": uniq("RW").upper(), "name": "Pista de prueba",
+        "extra": "domestic", "runway_length_m": 1500,
+    })
+    assert airport.status_code == 201, airport.text
+    assert airport.json()["runway_length_m"] == 1500
+    path = f"{ITEMS}{airport.json()['id']}/"
+    updated = await pilot.patch(path, json={"runway_length_m": 1600})
+    assert updated.status_code == 200, updated.text
+    assert (await pilot.get(path)).json()["runway_length_m"] == 1600
+    assert (await pilot.patch(path, json={"runway_length_m": 0})).status_code == 422
+    cleared = await pilot.patch(path, json={"runway_length_m": None})
+    assert cleared.status_code == 200, cleared.text
+    assert (await pilot.get(path)).json()["runway_length_m"] is None

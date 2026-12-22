@@ -14,12 +14,14 @@ DEFAULT_DOCUMENT_TYPE = "comprobante"
 # (tipo de ticket, campo) -> document_type
 _DOCUMENT_TYPES: dict[tuple[str, str], str] = {
     ("expense", "support"): "comprobante",
+    ("expense", "payment_proof"): "pago_gasto",
     ("technical_report", "photo"): "evidencia_tecnica",
     ("operation", "manifest"): "manifiesto",
     ("operation", "attachments"): "adjunto",
     ("operation", "passenger_document"): "documento_pasajero",
     ("operation", "dosa_payment_file"): "pago_dosa",
     ("operation", "fuel_slip_file"): "soporte_combustible",
+    ("operation", "off_base_fuel_file"): "soporte_combustible_foraneo",
     ("operation", "per_diem_invoice"): "factura_viaticos",
     ("operation", "cost_invoice"): "factura_suministros",
     ("operation", "animal_permit"): "permiso_animales",

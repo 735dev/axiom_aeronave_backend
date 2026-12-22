@@ -85,7 +85,7 @@ OPERATION_FIELDS = [
     ),
     _field(
         key="planned_fuel",
-        label="Combustible previsto",
+        label="Combustible previsto (litros)",
         type="integer",
         step_code="planning",
         edit_permission="operations.instruction",

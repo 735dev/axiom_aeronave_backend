@@ -13,6 +13,7 @@ from app.config.notifications import ROLE_COPILOT, ROLE_EXECUTIVE, ROLE_PILOT, N
 from app.utils.crew_link import bind_fixed_crew
 from app.utils.model_link import resolve_aircraft_extra
 from app.exceptions.admin import AdminError
+from app.exceptions.tickets import TicketError
 from app.utils.airport_control import CONTROLLED, UNCONTROLLED
 from app.models.catalog import CatalogItem
 from app.repositories.catalog import CatalogItemRepository
@@ -58,12 +59,32 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
     filter_whitelist = frozenset({"catalog", "is_active"})
     search_fields = ["name", "code"]
 
+    def _airports_only(self) -> bool:
+        principal = self.principal
+        return (
+            principal.role_code in {"pilot", "copilot"}
+            and "catalogs.manage" not in principal.permissions
+        )
+
     def get_filters(self, filters: dict[str, Any] | None = None) -> dict[str, Any]:
         applied = super().get_filters(filters)
         catalog = applied.get("catalog")
         if catalog is not None and catalog not in CATALOG_KEYS:
             raise AdminError("validation", "El catálogo indicado no existe.", field="catalog")
-        return applied
+        if not self._airports_only():
+            return applied
+
+        active = applied.get("is_active")
+        if catalog not in {None, "airports"}:
+            # Existing form dropdowns request one explicit catalogue with active items only.
+            # Full management listings and record details belong to the airport catalog.
+            if active is not True:
+                raise TicketError("forbidden", "La tripulación solo administra el catálogo de aeropuertos.")
+            return {"catalog": catalog, "is_active": True}
+        allowed: dict[str, Any] = {"catalog": "airports"}
+        if active is not None:
+            allowed["is_active"] = active
+        return allowed
 
     async def user_options(self, role_code: str) -> list[dict[str, str]]:
         return [
@@ -80,6 +101,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
                 "items_count": counts.get(d.key, 0),
             }
             for d in CATALOG_DEFINITIONS
+            if not self._airports_only() or d.key == "airports"
         ]
 
     @staticmethod
@@ -168,6 +190,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
     async def create(self, payload, check_fields=None) -> CatalogItem:
         data = payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
         catalog = data["catalog"]
+        if "catalogs.manage" not in self.principal.permissions and catalog != "airports":
+            raise TicketError("forbidden", "Solo puedes completar el catálogo de aeropuertos.")
         if catalog not in CATALOG_KEYS:
             raise AdminError("validation", "El catálogo indicado no existe.", field="catalog")
         order: int | None = None
@@ -241,6 +265,9 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         item = await self.repository.get_scoped(id)
         if item is None:
             raise NotFoundException(f"id={id} no encontrado")
+        if "catalogs.manage" not in self.principal.permissions:
+            if item.catalog != "airports" or ("is_active" in payload and payload["is_active"] != item.is_active):
+                raise TicketError("forbidden", "Solo puedes completar la información de aeropuertos.")
         if payload.get("is_active") is None:
             payload.pop("is_active", None)
         if payload.get("name") is None:

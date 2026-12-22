@@ -233,6 +233,7 @@ PERMISSION_CODES = {
     "roles.manage",
     "catalogs.view",
     "catalogs.manage",
+    "catalogs.airports.manage",
     "analytics.view",
     "reconciliation.close",
     "audit.view",

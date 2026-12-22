@@ -482,6 +482,7 @@ PATCHES: dict[str, dict[str, Any]] = {
         "help": "La hace la tripulación en planificación, antes de salir. Mantenimiento registra la suya en su paso.",
         "step_code": "planning",
     },
+    "planned_fuel": {"label": "Combustible previsto (litros)"},
     "operated_minutes": {
         "label": "Minutos operados (minutos)",
         "required": False,

@@ -390,6 +390,12 @@
       "name": "Editar la estación de personas",
       "module_code": "tickets",
       "is_system": true
+    },
+    {
+      "code": "catalogs.airports.manage",
+      "name": "Crear y completar aeropuertos",
+      "module_code": "catalogs",
+      "is_system": true
     }
   ],
   "roles": [
@@ -421,7 +427,8 @@
         "passengers.view",
         "invoices.view",
         "calendar.view",
-        "calendar.manage"
+        "calendar.manage",
+        "catalogs.airports.manage"
       ]
     },
     {
@@ -445,7 +452,8 @@
         "passengers.view",
         "invoices.view",
         "calendar.view",
-        "calendar.manage"
+        "calendar.manage",
+        "catalogs.airports.manage"
       ]
     },
     {
@@ -1209,15 +1217,42 @@
           "required": false,
           "width": "full",
           "options": [
-            {"value": "passengers", "label": "Personas"},
-            {"value": "baggage", "label": "Cosas"},
-            {"value": "cargo", "label": "Carga"},
-            {"value": "mail", "label": "Correo"},
-            {"value": "cargo_mail", "label": "Carga y correo"},
-            {"value": "on_demand", "label": "Servicios especiales (INAC)"},
-            {"value": "ambulance", "label": "Transporte de pacientes"},
-            {"value": "valuables", "label": "Traslado de valores"},
-            {"value": "live_animals", "label": "Animales vivos"}
+            {
+              "value": "passengers",
+              "label": "Personas"
+            },
+            {
+              "value": "baggage",
+              "label": "Cosas"
+            },
+            {
+              "value": "cargo",
+              "label": "Carga"
+            },
+            {
+              "value": "mail",
+              "label": "Correo"
+            },
+            {
+              "value": "cargo_mail",
+              "label": "Carga y correo"
+            },
+            {
+              "value": "on_demand",
+              "label": "Servicios especiales (INAC)"
+            },
+            {
+              "value": "ambulance",
+              "label": "Transporte de pacientes"
+            },
+            {
+              "value": "valuables",
+              "label": "Traslado de valores"
+            },
+            {
+              "value": "live_animals",
+              "label": "Animales vivos"
+            }
           ],
           "help": "Personas no va con carga ni con carga y correo. Cosas es el equipaje de las personas. El régimen filtra lo que se puede marcar: RAV 91 lleva personas, cosas, carga y animales vivos; RAV 135 suma correo, carga y correo, servicios especiales, ambulancia y valores. El detalle de un servicio especial va en observaciones. Ida y vuelta es el mismo cliente; si cambia el cliente, es otro ticket.",
           "edit_permission": "operations.request",
@@ -1564,13 +1599,14 @@
         },
         {
           "key": "off_base",
-          "label": "Fuera del aeropuerto base",
+          "label": "¿Abastecimiento fuera de la base?",
           "type": "checkbox",
           "required": false,
           "width": "full",
-          "help": "Lo marca la tripulación cuando el combustible o el catering se toman fuera de la base. En la base lo registra apoyo en tierra.",
-          "edit_permission": "operations.request",
-          "sort_order": 26
+          "help": "Lo registra el piloto o copiloto si se abasteció fuera de la base.",
+          "edit_permission": "operations.crew",
+          "sort_order": 65,
+          "step_code": "preflight"
         },
         {
           "key": "off_base_fuel_liters",
@@ -1580,8 +1616,20 @@
           "width": "half",
           "help": "Litros. El monto lo carga administración.",
           "depends_on": "when:off_base",
-          "edit_permission": "operations.request",
-          "sort_order": 26
+          "edit_permission": "operations.crew",
+          "sort_order": 66,
+          "step_code": "preflight"
+        },
+        {
+          "key": "off_base_fuel_entries",
+          "label": "Abastecimientos fuera de la base",
+          "type": "textarea",
+          "required": false,
+          "width": "full",
+          "depends_on": "when:off_base",
+          "edit_permission": "operations.crew",
+          "sort_order": 66,
+          "step_code": "preflight"
         },
         {
           "key": "off_base_fuel_slip",
@@ -1600,8 +1648,9 @@
           "required": false,
           "width": "full",
           "depends_on": "when:off_base",
-          "edit_permission": "operations.request",
-          "sort_order": 26
+          "edit_permission": "operations.crew",
+          "sort_order": 67,
+          "step_code": "preflight"
         },
         {
           "key": "dangerous_goods",
@@ -1737,7 +1786,7 @@
           "type": "textarea",
           "required": false,
           "width": "full",
-          "help": "Aeropuerto de contingencia, fecha y hora de cada tramo. Los registra el piloto.",
+          "help": "Aeropuerto alterno asociado a cada destino o escala.",
           "step_code": "planning",
           "sort_order": 37,
           "edit_permission": "operations.crew"
@@ -2076,11 +2125,11 @@
         },
         {
           "key": "fuel_quantity",
-          "label": "Litros",
+          "label": "Combustible a abastecer (litros)",
           "type": "number",
-          "required": false,
+          "required": true,
           "width": "half",
-          "help": "Litros. El monto lo manda el broker después; no lo escribas aquí.",
+          "help": "Se propone con los litros previstos por el piloto. Confirma la cantidad abastecida.",
           "depends_on": "when:fuel_requested",
           "step_code": "ground",
           "sort_order": 53
@@ -2114,13 +2163,13 @@
         },
         {
           "key": "fuel_slip_file",
-          "label": "Soporte de combustible",
+          "label": "Comprobante de combustible en base",
           "type": "file",
           "required": false,
           "width": "full",
-          "step_code": "requirements",
+          "step_code": "ground",
           "sort_order": 56,
-          "edit_permission": "operations.crew"
+          "edit_permission": "operations.ground"
         },
         {
           "key": "avsec_note",
@@ -2188,8 +2237,8 @@
           "type": "checkbox",
           "required": false,
           "width": "half",
-          "help": "La hace la tripulación en planificación, antes de salir. Mantenimiento registra la suya en su paso.",
-          "step_code": "planning",
+          "help": "Registra la revisión después del abastecimiento y antes de iniciar el vuelo.",
+          "step_code": "preflight",
           "sort_order": 70,
           "edit_permission": "operations.crew"
         },
@@ -2217,7 +2266,7 @@
         },
         {
           "key": "planned_fuel",
-          "label": "Combustible previsto",
+          "label": "Combustible previsto (litros)",
           "type": "integer",
           "required": false,
           "width": "half",
@@ -2245,9 +2294,18 @@
           "width": "full",
           "help": "Los tres de la lámina. Taller, OMA, un solo sentido o un remolque sin vuelo se agregan en Remolques, un tramo por línea.",
           "options": [
-            {"value": "hangar_platform", "label": "Hangar / plataforma, ida y vuelta"},
-            {"value": "hangar_fuel", "label": "Hangar / combustible, ida y vuelta"},
-            {"value": "platform_fuel", "label": "Plataforma / combustible, ida y vuelta"}
+            {
+              "value": "hangar_platform",
+              "label": "Hangar / plataforma, ida y vuelta"
+            },
+            {
+              "value": "hangar_fuel",
+              "label": "Hangar / combustible, ida y vuelta"
+            },
+            {
+              "value": "platform_fuel",
+              "label": "Plataforma / combustible, ida y vuelta"
+            }
           ],
           "step_code": "ground",
           "sort_order": 75
@@ -2327,6 +2385,338 @@
           "step_code": "ground",
           "edit_permission": "operations.ground",
           "sort_order": 82
+        },
+        {
+          "key": "off_base_fuel_file",
+          "required": false,
+          "width": "full",
+          "sort_order": 68,
+          "label": "Comprobante de combustible fuera de base",
+          "type": "file",
+          "step_code": "preflight",
+          "edit_permission": "operations.crew",
+          "depends_on": "when:off_base"
+        },
+        {
+          "key": "preflight_findings",
+          "required": false,
+          "width": "full",
+          "sort_order": 91,
+          "label": "Novedades detectadas en prevuelo",
+          "type": "checkbox_group",
+          "options": [
+            {
+              "value": "fuel",
+              "label": "Combustible o fugas"
+            },
+            {
+              "value": "engine",
+              "label": "Motor o hélices"
+            },
+            {
+              "value": "controls",
+              "label": "Controles de vuelo"
+            },
+            {
+              "value": "electrical",
+              "label": "Instrumentos o sistema eléctrico"
+            },
+            {
+              "value": "gear",
+              "label": "Tren de aterrizaje o neumáticos"
+            },
+            {
+              "value": "structure",
+              "label": "Estructura, superficies o puertas"
+            },
+            {
+              "value": "other",
+              "label": "Otra novedad"
+            }
+          ],
+          "step_code": "preflight",
+          "edit_permission": "operations.crew",
+          "help": "Marca únicamente las novedades observadas. Si hay alguna, mantenimiento debe autorizar antes de iniciar el vuelo."
+        },
+        {
+          "key": "preflight_detail",
+          "required": true,
+          "width": "full",
+          "sort_order": 92,
+          "label": "Descripción de las novedades",
+          "type": "textarea",
+          "step_code": "preflight",
+          "depends_on": "when:preflight_findings",
+          "edit_permission": "operations.crew"
+        },
+        {
+          "key": "preflight_maintenance_note",
+          "required": false,
+          "width": "full",
+          "sort_order": 93,
+          "label": "Evaluación y acciones de mantenimiento",
+          "type": "textarea",
+          "step_code": "preflight_clearance",
+          "edit_permission": "tickets.edit.technical_report"
+        },
+        {
+          "key": "preflight_airworthy",
+          "required": false,
+          "width": "half",
+          "sort_order": 94,
+          "label": "Visto bueno de mantenimiento para el vuelo",
+          "type": "checkbox",
+          "step_code": "preflight_clearance",
+          "edit_permission": "tickets.edit.technical_report"
+        },
+        {
+          "key": "preflight_ata_chapter",
+          "required": false,
+          "width": "half",
+          "sort_order": 92,
+          "label": "Capítulo ATA (si se conoce)",
+          "type": "select",
+          "options": [
+            {
+              "value": "05",
+              "label": "05 · Límites de tiempo y revisiones"
+            },
+            {
+              "value": "06",
+              "label": "06 · Dimensiones y áreas"
+            },
+            {
+              "value": "07",
+              "label": "07 · Elevación y apuntalamiento"
+            },
+            {
+              "value": "08",
+              "label": "08 · Pesaje y balance"
+            },
+            {
+              "value": "09",
+              "label": "09 · Remolque y rodaje"
+            },
+            {
+              "value": "10",
+              "label": "10 · Estacionamiento y amarre"
+            },
+            {
+              "value": "11",
+              "label": "11 · Letreros y marcas"
+            },
+            {
+              "value": "12",
+              "label": "12 · Servicio"
+            },
+            {
+              "value": "20",
+              "label": "20 · Prácticas estándar"
+            },
+            {
+              "value": "21",
+              "label": "21 · Aire acondicionado y presurización"
+            },
+            {
+              "value": "22",
+              "label": "22 · Vuelo automático"
+            },
+            {
+              "value": "23",
+              "label": "23 · Comunicaciones"
+            },
+            {
+              "value": "24",
+              "label": "24 · Energía eléctrica"
+            },
+            {
+              "value": "25",
+              "label": "25 · Equipos y mobiliario"
+            },
+            {
+              "value": "26",
+              "label": "26 · Protección contra incendios"
+            },
+            {
+              "value": "27",
+              "label": "27 · Controles de vuelo"
+            },
+            {
+              "value": "28",
+              "label": "28 · Combustible"
+            },
+            {
+              "value": "29",
+              "label": "29 · Sistema hidráulico"
+            },
+            {
+              "value": "30",
+              "label": "30 · Protección contra hielo y lluvia"
+            },
+            {
+              "value": "31",
+              "label": "31 · Instrumentos y registros"
+            },
+            {
+              "value": "32",
+              "label": "32 · Tren de aterrizaje"
+            },
+            {
+              "value": "33",
+              "label": "33 · Luces"
+            },
+            {
+              "value": "34",
+              "label": "34 · Navegación"
+            },
+            {
+              "value": "35",
+              "label": "35 · Oxígeno"
+            },
+            {
+              "value": "36",
+              "label": "36 · Sistema neumático"
+            },
+            {
+              "value": "37",
+              "label": "37 · Vacío"
+            },
+            {
+              "value": "38",
+              "label": "38 · Agua y residuos"
+            },
+            {
+              "value": "45",
+              "label": "45 · Sistema central de mantenimiento"
+            },
+            {
+              "value": "46",
+              "label": "46 · Sistemas de información"
+            },
+            {
+              "value": "49",
+              "label": "49 · Unidad de potencia auxiliar"
+            },
+            {
+              "value": "50",
+              "label": "50 · Compartimentos de carga"
+            },
+            {
+              "value": "51",
+              "label": "51 · Prácticas estándar de estructuras"
+            },
+            {
+              "value": "52",
+              "label": "52 · Puertas"
+            },
+            {
+              "value": "53",
+              "label": "53 · Fuselaje"
+            },
+            {
+              "value": "54",
+              "label": "54 · Góndolas y pilones"
+            },
+            {
+              "value": "55",
+              "label": "55 · Estabilizadores"
+            },
+            {
+              "value": "56",
+              "label": "56 · Ventanas"
+            },
+            {
+              "value": "57",
+              "label": "57 · Alas"
+            },
+            {
+              "value": "61",
+              "label": "61 · Hélices"
+            },
+            {
+              "value": "62",
+              "label": "62 · Rotor principal"
+            },
+            {
+              "value": "63",
+              "label": "63 · Transmisión del rotor principal"
+            },
+            {
+              "value": "64",
+              "label": "64 · Rotor de cola"
+            },
+            {
+              "value": "65",
+              "label": "65 · Transmisión del rotor de cola"
+            },
+            {
+              "value": "66",
+              "label": "66 · Plegado de rotor y pilón"
+            },
+            {
+              "value": "67",
+              "label": "67 · Controles del rotor"
+            },
+            {
+              "value": "71",
+              "label": "71 · Planta motriz"
+            },
+            {
+              "value": "72",
+              "label": "72 · Motor"
+            },
+            {
+              "value": "73",
+              "label": "73 · Combustible y control del motor"
+            },
+            {
+              "value": "74",
+              "label": "74 · Encendido"
+            },
+            {
+              "value": "75",
+              "label": "75 · Aire del motor"
+            },
+            {
+              "value": "76",
+              "label": "76 · Controles del motor"
+            },
+            {
+              "value": "77",
+              "label": "77 · Indicaciones del motor"
+            },
+            {
+              "value": "78",
+              "label": "78 · Escape"
+            },
+            {
+              "value": "79",
+              "label": "79 · Aceite"
+            },
+            {
+              "value": "80",
+              "label": "80 · Arranque"
+            },
+            {
+              "value": "81",
+              "label": "81 · Turboalimentación"
+            },
+            {
+              "value": "82",
+              "label": "82 · Inyección de agua"
+            },
+            {
+              "value": "83",
+              "label": "83 · Cajas de accesorios"
+            },
+            {
+              "value": "84",
+              "label": "84 · Aumento de propulsión"
+            }
+          ],
+          "step_code": "preflight",
+          "depends_on": "when:preflight_findings",
+          "edit_permission": "operations.crew"
         }
       ],
       "statuses": [
@@ -2412,32 +2802,46 @@
           "sort_order": 2
         },
         {
+          "code": "preflight",
+          "name": "Verificación prevuelo",
+          "role_code": "pilot",
+          "required": false,
+          "sort_order": 3
+        },
+        {
+          "code": "preflight_clearance",
+          "name": "Visto bueno de mantenimiento",
+          "role_code": "maintenance",
+          "required": false,
+          "sort_order": 4
+        },
+        {
           "code": "requirements",
           "name": "Vuelo de la tripulación",
           "role_code": "pilot",
           "required": true,
-          "sort_order": 3
+          "sort_order": 5
         },
         {
           "code": "avsec",
           "name": "Estación de personas",
           "role_code": "avsec",
           "required": false,
-          "sort_order": 4
+          "sort_order": 6
         },
         {
           "code": "technical",
           "name": "Mantenimiento",
           "role_code": "maintenance",
           "required": true,
-          "sort_order": 5
+          "sort_order": 7
         },
         {
           "code": "administration",
           "name": "Rendición",
           "role_code": "admin",
           "required": true,
-          "sort_order": 6
+          "sort_order": 8
         },
         {
           "code": "sign_captain",
@@ -2445,7 +2849,7 @@
           "role_code": "pilot",
           "required": true,
           "requires_signature": true,
-          "sort_order": 7
+          "sort_order": 9
         },
         {
           "code": "sign_maintenance",
@@ -2453,7 +2857,7 @@
           "role_code": "maintenance",
           "required": true,
           "requires_signature": true,
-          "sort_order": 8
+          "sort_order": 10
         },
         {
           "code": "sign_avsec",
@@ -2461,7 +2865,7 @@
           "role_code": "avsec",
           "required": false,
           "requires_signature": true,
-          "sort_order": 9
+          "sort_order": 11
         },
         {
           "code": "sign_general",
@@ -2469,7 +2873,7 @@
           "role_code": "executive",
           "required": true,
           "requires_signature": true,
-          "sort_order": 10
+          "sort_order": 12
         }
       ]
     },
@@ -2569,6 +2973,44 @@
           "role": "supplier",
           "catalog": "suppliers",
           "sort_order": 9
+        },
+        {
+          "key": "payment_method",
+          "required": false,
+          "width": "half",
+          "sort_order": 11,
+          "label": "Medio de pago",
+          "type": "select",
+          "options": [
+            {
+              "value": "mobile",
+              "label": "Pago móvil"
+            },
+            {
+              "value": "cash",
+              "label": "Efectivo"
+            },
+            {
+              "value": "transfer",
+              "label": "Transferencia"
+            },
+            {
+              "value": "other",
+              "label": "Otro"
+            }
+          ],
+          "step_code": "verify",
+          "edit_permission": "reconciliation.close"
+        },
+        {
+          "key": "payment_proof",
+          "required": false,
+          "width": "full",
+          "sort_order": 12,
+          "label": "Comprobante de pago o recibido",
+          "type": "file",
+          "step_code": "verify",
+          "edit_permission": "reconciliation.close"
         }
       ],
       "statuses": [
@@ -2640,6 +3082,7 @@
           "type": "select",
           "required": false,
           "width": "half",
+          "depends_on": "when:has_finding",
           "sort_order": 2,
           "options": [
             {
@@ -2671,10 +3114,11 @@
         {
           "key": "ata_failure_code",
           "step_code": "report",
-          "label": "Código ATA falla",
+          "label": "Código ATA detallado (si se conoce)",
           "type": "text",
           "required": false,
           "width": "half",
+          "depends_on": "when:has_finding",
           "sort_order": 3
         },
         {
@@ -2684,6 +3128,7 @@
           "type": "textarea",
           "required": true,
           "width": "full",
+          "depends_on": "when:has_finding",
           "sort_order": 4
         },
         {
@@ -2693,6 +3138,7 @@
           "type": "file",
           "required": false,
           "width": "full",
+          "depends_on": "when:has_finding",
           "sort_order": 5
         },
         {
@@ -2851,6 +3297,254 @@
               "label": "No aeronavegable"
             }
           ]
+        },
+        {
+          "key": "ata_chapter",
+          "required": false,
+          "width": "half",
+          "sort_order": 3,
+          "label": "Capítulo ATA",
+          "type": "select",
+          "options": [
+            {
+              "value": "05",
+              "label": "05 · Límites de tiempo y revisiones"
+            },
+            {
+              "value": "06",
+              "label": "06 · Dimensiones y áreas"
+            },
+            {
+              "value": "07",
+              "label": "07 · Elevación y apuntalamiento"
+            },
+            {
+              "value": "08",
+              "label": "08 · Pesaje y balance"
+            },
+            {
+              "value": "09",
+              "label": "09 · Remolque y rodaje"
+            },
+            {
+              "value": "10",
+              "label": "10 · Estacionamiento y amarre"
+            },
+            {
+              "value": "11",
+              "label": "11 · Letreros y marcas"
+            },
+            {
+              "value": "12",
+              "label": "12 · Servicio"
+            },
+            {
+              "value": "20",
+              "label": "20 · Prácticas estándar"
+            },
+            {
+              "value": "21",
+              "label": "21 · Aire acondicionado y presurización"
+            },
+            {
+              "value": "22",
+              "label": "22 · Vuelo automático"
+            },
+            {
+              "value": "23",
+              "label": "23 · Comunicaciones"
+            },
+            {
+              "value": "24",
+              "label": "24 · Energía eléctrica"
+            },
+            {
+              "value": "25",
+              "label": "25 · Equipos y mobiliario"
+            },
+            {
+              "value": "26",
+              "label": "26 · Protección contra incendios"
+            },
+            {
+              "value": "27",
+              "label": "27 · Controles de vuelo"
+            },
+            {
+              "value": "28",
+              "label": "28 · Combustible"
+            },
+            {
+              "value": "29",
+              "label": "29 · Sistema hidráulico"
+            },
+            {
+              "value": "30",
+              "label": "30 · Protección contra hielo y lluvia"
+            },
+            {
+              "value": "31",
+              "label": "31 · Instrumentos y registros"
+            },
+            {
+              "value": "32",
+              "label": "32 · Tren de aterrizaje"
+            },
+            {
+              "value": "33",
+              "label": "33 · Luces"
+            },
+            {
+              "value": "34",
+              "label": "34 · Navegación"
+            },
+            {
+              "value": "35",
+              "label": "35 · Oxígeno"
+            },
+            {
+              "value": "36",
+              "label": "36 · Sistema neumático"
+            },
+            {
+              "value": "37",
+              "label": "37 · Vacío"
+            },
+            {
+              "value": "38",
+              "label": "38 · Agua y residuos"
+            },
+            {
+              "value": "45",
+              "label": "45 · Sistema central de mantenimiento"
+            },
+            {
+              "value": "46",
+              "label": "46 · Sistemas de información"
+            },
+            {
+              "value": "49",
+              "label": "49 · Unidad de potencia auxiliar"
+            },
+            {
+              "value": "50",
+              "label": "50 · Compartimentos de carga"
+            },
+            {
+              "value": "51",
+              "label": "51 · Prácticas estándar de estructuras"
+            },
+            {
+              "value": "52",
+              "label": "52 · Puertas"
+            },
+            {
+              "value": "53",
+              "label": "53 · Fuselaje"
+            },
+            {
+              "value": "54",
+              "label": "54 · Góndolas y pilones"
+            },
+            {
+              "value": "55",
+              "label": "55 · Estabilizadores"
+            },
+            {
+              "value": "56",
+              "label": "56 · Ventanas"
+            },
+            {
+              "value": "57",
+              "label": "57 · Alas"
+            },
+            {
+              "value": "61",
+              "label": "61 · Hélices"
+            },
+            {
+              "value": "62",
+              "label": "62 · Rotor principal"
+            },
+            {
+              "value": "63",
+              "label": "63 · Transmisión del rotor principal"
+            },
+            {
+              "value": "64",
+              "label": "64 · Rotor de cola"
+            },
+            {
+              "value": "65",
+              "label": "65 · Transmisión del rotor de cola"
+            },
+            {
+              "value": "66",
+              "label": "66 · Plegado de rotor y pilón"
+            },
+            {
+              "value": "67",
+              "label": "67 · Controles del rotor"
+            },
+            {
+              "value": "71",
+              "label": "71 · Planta motriz"
+            },
+            {
+              "value": "72",
+              "label": "72 · Motor"
+            },
+            {
+              "value": "73",
+              "label": "73 · Combustible y control del motor"
+            },
+            {
+              "value": "74",
+              "label": "74 · Encendido"
+            },
+            {
+              "value": "75",
+              "label": "75 · Aire del motor"
+            },
+            {
+              "value": "76",
+              "label": "76 · Controles del motor"
+            },
+            {
+              "value": "77",
+              "label": "77 · Indicaciones del motor"
+            },
+            {
+              "value": "78",
+              "label": "78 · Escape"
+            },
+            {
+              "value": "79",
+              "label": "79 · Aceite"
+            },
+            {
+              "value": "80",
+              "label": "80 · Arranque"
+            },
+            {
+              "value": "81",
+              "label": "81 · Turboalimentación"
+            },
+            {
+              "value": "82",
+              "label": "82 · Inyección de agua"
+            },
+            {
+              "value": "83",
+              "label": "83 · Cajas de accesorios"
+            },
+            {
+              "value": "84",
+              "label": "84 · Aumento de propulsión"
+            }
+          ],
+          "step_code": "report",
+          "depends_on": "when:has_finding"
         }
       ],
       "statuses": [

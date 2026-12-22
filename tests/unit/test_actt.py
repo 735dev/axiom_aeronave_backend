@@ -156,3 +156,27 @@ def test_a_flight_after_the_return_is_counted_from_its_own_departure():
         )
         == 90
     )
+
+
+def test_route_confirmation_derives_midnight_from_dates_and_requires_all_points():
+    from app.utils.actt import route_confirmation
+
+    data = {
+        "date": "2026-12-21",
+        "departure_time": "23:00",
+        "destination_date": "2026-12-22",
+        "destination_time": "00:00",
+        "service_condition": ["round_trip"],
+        "return_date": "2026-12-22",
+        "return_time": "22:00",
+        "return_arrival_date": "2026-12-22",
+        "return_arrival_time": "23:00",
+    }
+    assert route_confirmation(data) == {
+        "actual_departure": "23:00",
+        "actual_arrival": "23:00",
+        "arrival_next_day": True,
+    }
+    assert operated_minutes(data) == 120
+    assert route_confirmation({**data, "return_arrival_date": ""}) is None
+    assert route_confirmation({**data, "stops": "SVAN 2026-12-21 23:30"}) is None

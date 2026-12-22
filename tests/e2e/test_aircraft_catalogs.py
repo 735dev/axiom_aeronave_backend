@@ -38,11 +38,11 @@ class TestCatalogs:
         assert models["cheyenne"]["extra"] == "piper"
         assert fleet["YV2323"]["extra"] == "king_air_200"
         assert fleet["YV2528"]["extra"] == "cheyenne"
-        assert fleet["YV2822"]["extra"] == "king_air_200"
-        assert "YV3143" not in fleet
+        assert fleet["YV2822"]["extra"] == "king_air_300"
+        assert "YV3143" in fleet
 
     async def test_search_inside_the_new_catalogs(self, pilot):
-        data = (await pilot.get(f"{ITEMS}?catalog=aircraft_models&q=cheyen")).json()["data"]
+        data = (await pilot.get(f"{ITEMS}?catalog=aircraft_models&is_active=true&q=cheyen")).json()["data"]
         assert [i["code"] for i in data] == ["cheyenne"]
 
 
@@ -69,11 +69,11 @@ class TestOperationFields:
             (await type_by_code(admin, "operation"))["fields"], key=lambda f: f["sort_order"]
         )
         assert [f["key"] for f in ordered][:5] == [
-            "date",
-            "control_number",
             "aircraft",
             "aircraft_brand",
             "aircraft_model",
+            "regime",
+            "service_type",
         ]
 
 
@@ -81,7 +81,7 @@ class TestCoherence:
     async def test_the_tail_fills_brand_model_and_regime(self, admin):
         op = await make_operation(admin, aircraft="YV2822")
         assert op["payload"]["aircraft_brand"] == "beechcraft"
-        assert op["payload"]["aircraft_model"] == "king_air_200"
+        assert op["payload"]["aircraft_model"] == "king_air_300"
         assert op["payload"]["regime"] == "rav_91"
 
     async def test_a_handwritten_brand_does_not_replace_the_tail(self, admin):
@@ -89,7 +89,7 @@ class TestCoherence:
             admin, aircraft_brand="piper", aircraft_model="cheyenne", aircraft="YV2822"
         )
         assert op["payload"]["aircraft_brand"] == "beechcraft"
-        assert op["payload"]["aircraft_model"] == "king_air_200"
+        assert op["payload"]["aircraft_model"] == "king_air_300"
 
     async def test_taxi_aereo_is_refused_until_the_sheet_says_so(self, admin):
         r = await admin.post(

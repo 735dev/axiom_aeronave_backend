@@ -74,6 +74,22 @@ class TestReservation:
         other = await general.post(TICKETS, json=_operation(departure_time="11:45"))
         assert other.status_code == 201, other.text
 
+    async def test_round_trip_allows_another_flight_after_its_return(self, general):
+        day = "2027-08-16"
+        first = await general.post(
+            TICKETS,
+            json=_operation(date=day, departure_time="09:00", destination_date=day,
+                            destination_time="09:30", service_condition=["round_trip"],
+                            return_date=day, return_time="16:00", return_arrival_date=day,
+                            return_arrival_time="16:30", return_destination="SVMI"),
+        )
+        assert first.status_code == 201, first.text
+        busy = await general.post(TICKETS, json=_operation(date=day, departure_time="14:38"))
+        assert busy.status_code == 422, busy.text
+        assert "09:00" in busy.text and "16:30" in busy.text
+        free = await general.post(TICKETS, json=_operation(date=day, departure_time="16:30"))
+        assert free.status_code == 201, free.text
+
     async def test_availability_lists_the_tail_and_a_seated_passenger(self, general, ops):
         day = "2027-08-15"
         first = await general.post(

@@ -14,7 +14,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from app.utils.route_order import parse_stops
+from app.utils.route_order import parse_stops, route_order_problem
 
 MINUTES_KEY = "operated_minutes"
 ACTT_KEY = "actt"
@@ -180,6 +180,83 @@ def operated_minutes(payload: dict[str, Any] | None) -> int | None:
     if any(minutes is None for minutes in blocks):
         return None
     return sum(minutes for minutes in blocks if minutes is not None)
+
+
+def route_confirmation(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The legacy confirmation clocks derived from a complete, dated flown route."""
+
+    def complete(day: Any, clock: Any) -> bool:
+        if not isinstance(day, str) or _clock(clock) is None:
+            return False
+        try:
+            return date.fromisoformat(day).isoformat() == day
+        except ValueError:
+            return False
+
+    condition = payload.get("service_condition")
+    round_trip = (
+        "round_trip" in condition if isinstance(condition, list) else condition == "round_trip"
+    ) or bool(
+        payload.get("return_date")
+        or payload.get("return_time")
+        or payload.get("return_arrival_date")
+        or payload.get("return_arrival_time")
+    )
+    if not complete(payload.get("date"), payload.get("departure_time")) or not complete(
+        payload.get("destination_date"), payload.get("destination_time")
+    ):
+        return None
+    if round_trip and (
+        not complete(payload.get("return_date"), payload.get("return_time"))
+        or not complete(payload.get("return_arrival_date"), payload.get("return_arrival_time"))
+    ):
+        return None
+    stops = parse_stops(payload.get("stops"))
+    for position in ("outbound", "after_destination", "return", "after_return"):
+        group = [stop for stop in stops if stop["position"] == position]
+        if not group:
+            continue
+        if position in ("after_destination", "after_return") and not complete(
+            group[0]["startDate"], group[0]["startTime"]
+        ):
+            return None
+        for index, stop in enumerate(group):
+            if not complete(stop["date"], stop["time"]):
+                return None
+            if (position in ("outbound", "return") or index < len(group) - 1) and not complete(
+                stop["departureDate"], stop["departureTime"]
+            ):
+                return None
+    final_group = [
+        stop
+        for stop in stops
+        if stop["position"] == ("after_return" if round_trip else "after_destination")
+    ]
+    arrival_day = (
+        final_group[-1]["date"]
+        if final_group
+        else payload.get("return_arrival_date" if round_trip else "destination_date")
+    )
+    arrival_clock = (
+        final_group[-1]["time"]
+        if final_group
+        else payload.get("return_arrival_time" if round_trip else "destination_time")
+    )
+    if route_order_problem(payload):
+        return None
+    if (
+        not complete(arrival_day, arrival_clock)
+        or operated_minutes(
+            {**payload, "actual_departure": None, "actual_arrival": None, "arrival_next_day": False}
+        )
+        is None
+    ):
+        return None
+    return {
+        "actual_departure": payload["departure_time"],
+        "actual_arrival": arrival_clock,
+        "arrival_next_day": arrival_day > payload["date"],
+    }
 
 
 def actt_from_minutes(minutes: int) -> str:

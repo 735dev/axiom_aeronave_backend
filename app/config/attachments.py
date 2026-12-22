@@ -74,10 +74,19 @@ CODIGO_CODES = frozenset(c.value for c in AttachmentCode)
 #: (a multipart body changes boundary on every retry; the service compares the content hash).
 ATTACHMENT_UPLOAD_SEGMENT = "/attachments/"
 
+
+def can_view_attachment(file, permissions: frozenset[str]) -> bool:
+    """Passenger identity documents follow the manifest's existing permission."""
+    return not (
+        (file.document_type == "documento_pasajero" or file.field_key == "passenger_document")
+        and "passengers.view" not in permissions
+    )
+
 # Financial documents already archived by the crew or ground support.
 OPERATION_RECEIPT_CONCEPTS = {
     "pago_dosa": frozenset({"dosa"}),
     "soporte_combustible": frozenset({"fuel"}),
+    "soporte_combustible_foraneo": frozenset({"fuel"}),
     "factura_viaticos": frozenset({"per_diem"}),
     "factura_suministros": frozenset({"supplies", "catering", "ice", "other", "ramp", "transfer"}),
 }

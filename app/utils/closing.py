@@ -20,6 +20,7 @@ from app.config.closing import (
 from app.config.tickets import DecisionValue
 from app.models.ticket import Ticket
 from app.utils.fixed_expenses import marked
+from app.utils.preflight import clearance_granted, preflight_problem, preflight_required
 
 
 @dataclass
@@ -53,13 +54,21 @@ def role_progress(members: list[Ticket]) -> list[RoleProgress]:
         signed = {step.code for step in applicable_signing_steps(ticket)}
         root = getattr(ticket.type, "is_root", False)
         expense = getattr(ticket.type, "code", None) == "expense"
+        payload = getattr(ticket, "payload", None) or {}
         for step in ticket.type.steps:
+            preflight_pending = step.code == "preflight" and preflight_required(payload, ticket.decisions)
+            if preflight_pending and preflight_problem(payload, ticket.decisions):
+                done.discard(step.code)
+            clearance_pending = step.code == "preflight_clearance" and bool(payload.get("preflight_findings"))
+            if clearance_pending and not clearance_granted(payload, ticket.decisions):
+                done.discard(step.code)
             if root and step.requires_signature and step.code not in signed:
                 continue
             if ticket.status.is_final and step.code not in done and not expense:
                 continue
             if (
                 not step.required
+                and not (preflight_pending or clearance_pending)
                 and step.code not in done
                 and step.code not in signed
                 and not expense
@@ -85,16 +94,20 @@ def own_duties(
 ) -> tuple[list[RoleProgress], list[Blocker]]:
     """Only what falls to `role_id`: its progress row and the blockers it must clear.
 
-    A step blocker belongs to the step's role; any other one, to the role the ticket is
-    assigned to. Display only: the closing act still checks the whole list."""
+    A step blocker belongs to the step's role. Financial documents and missing expenses
+    belong to Rendición. Other blockers follow the ticket assignee. The closing act
+    still checks the whole list."""
     by_id = {ticket.id: ticket for ticket in members}
 
     def owner(blocker: Blocker) -> UUID | None:
         ticket = by_id.get(blocker.ticket_id)
         if ticket is None:
             return None
-        if blocker.step_code:
-            step = next((s for s in ticket.type.steps if s.code == blocker.step_code), None)
+        step_code = blocker.step_code
+        if blocker.kind in (BlockerKind.MISSING_EXPENSE, BlockerKind.UNASSIGNED_RECEIPT):
+            step_code = "administration"
+        if step_code:
+            step = next((s for s in ticket.type.steps if s.code == step_code), None)
             return step.role_id if step is not None else None
         return ticket.assigned_role_id
 
@@ -159,6 +172,10 @@ def blockers(
                         role_name=role_label(step),
                     )
                 )
+        elif step.code == "preflight_clearance" and (getattr(root, "payload", None) or {}).get("preflight_findings") and not clearance_granted(root.payload, root.decisions):
+            found.append(Blocker(BlockerKind.PENDING_STEP, root.id, root.code, step.name, step_code=step.code))
+        elif step.code == "preflight" and preflight_required(getattr(root, "payload", None) or {}, root.decisions) and preflight_problem(getattr(root, "payload", None) or {}, root.decisions):
+            found.append(Blocker(BlockerKind.PENDING_STEP, root.id, root.code, step.name, step_code=step.code))
         elif step.required and step.code not in done:
             found.append(
                 Blocker(

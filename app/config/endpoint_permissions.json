@@ -157,22 +157,24 @@
   },
   "GET /api/v1/catalog-items/": {
     "access": "authenticated",
-    "description": "Reference data read by every form (a pilot fills airports and units)."
+    "description": "Catalog listings and active reference options used by form dropdowns."
   },
   "GET /api/v1/catalog-items/{id}/": {
     "access": "authenticated",
-    "description": "Reference data read by every form."
+    "description": "Catalog record details within the caller's allowed catalog scope."
   },
   "POST /api/v1/catalog-items/": {
     "access": "permission",
     "permissions": [
-      "catalogs.manage"
+      "catalogs.manage",
+      "catalogs.airports.manage"
     ]
   },
   "PATCH /api/v1/catalog-items/{id}/": {
     "access": "permission",
     "permissions": [
-      "catalogs.manage"
+      "catalogs.manage",
+      "catalogs.airports.manage"
     ]
   },
   "DELETE /api/v1/catalog-items/{id}/": {
@@ -384,9 +386,8 @@
   },
   "POST /api/v1/tickets/{id}/attachments/from-operation/": {
     "access": "permission",
-    "permissions": ["tickets.edit"],
-    "description": "Associate an archived receipt from the parent operation with its expense.",
-    "prefix_match": true
+    "permissions": ["reconciliation.close"],
+    "description": "Administration associates an archived receipt from the parent operation with its expense."
   },
   "GET /api/v1/tickets/{id}/attachments/{file_id}/download/": {
     "access": "permission",

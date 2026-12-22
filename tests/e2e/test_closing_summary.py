@@ -177,21 +177,22 @@ class TestExpensesAndTotals:
         await make_expense(pilot, op, concept="fuel")
         assert (await closing(ops, op))["expenses"][0]["concept"] == "Combustible"
 
-    async def test_confirmed_and_in_progress_are_separated(self, ops, pilot):
+    async def test_confirmed_and_in_progress_are_separated(self, ops, pilot, accounting):
         op = await make_operation(ops)
         a = await make_expense(pilot, op, amount=100)
         b = await make_expense(pilot, op, amount=30)
-        assert (await patch(ops, a, status_code="verified")).status_code == 200
+        await attach(accounting, a, "factura.pdf")
+        assert (await decide(accounting, a, "verify")).status_code == 201
         body = await closing(ops, op)
         assert body["confirmed"]["base"] == a["money"]["amount_base"]
         assert body["in_progress"]["base"] == b["money"]["amount_base"]
         assert body["confirmed"]["by_currency"][0]["amount"] == 100
         assert body["in_progress"]["by_currency"][0]["amount"] == 30
 
-    async def test_a_rejected_expense_counts_for_neither(self, ops, pilot):
+    async def test_a_rejected_expense_counts_for_neither(self, ops, pilot, accounting):
         op = await make_operation(ops)
         a = await make_expense(pilot, op, amount=100)
-        assert (await patch(ops, a, status_code="rejected")).status_code == 200
+        assert (await patch(accounting, a, status_code="rejected")).status_code == 200
         body = await closing(ops, op)
         assert body["confirmed"]["base"] + body["in_progress"]["base"] == 0
         assert body["expenses"][0]["counts"] is False
@@ -286,10 +287,11 @@ class TestBlockers:
         assert any(b["kind"] == "receipt_awaiting_validation" for b in body["blockers"])
         assert body["ready"] is False
 
-    async def test_only_the_signature_left_means_ready(self, ops, pilot):
+    async def test_only_the_signature_left_means_ready(self, ops, pilot, general, accounting):
         op = await ready_operation(ops)
-        await with_support(pilot, op)
-        body = await closing(ops, op)
+        expense = await with_support(pilot, op)
+        assert (await decide(accounting, expense, "verify")).status_code == 201
+        body = await closing(general, op)
         assert [b["step_code"] for b in body["blockers"]] == list(SIGNING_STEPS)
         assert {b["kind"] for b in body["blockers"]} == {"signature"}
         assert [b["role_name"] for b in body["blockers"]] == [
@@ -312,10 +314,10 @@ class TestBlockers:
         left = [b["step_code"] for b in (await closing(general, op))["blockers"]]
         assert left == ["sign_captain", "sign_avsec", "sign_general"]
 
-    async def test_a_rejected_expense_needs_no_support(self, ops, pilot):
+    async def test_a_rejected_expense_needs_no_support(self, ops, pilot, accounting):
         op = await ready_operation(ops)
         expense = await make_expense(pilot, op)
-        assert (await patch(ops, expense, status_code="rejected")).status_code == 200
+        assert (await patch(accounting, expense, status_code="rejected")).status_code == 200
         assert not any(
             b["kind"] == "expense_without_support" for b in (await closing(ops, op))["blockers"]
         )
@@ -339,7 +341,7 @@ class TestSigners:
             "sign_maintenance",
             "sign_general",
         ]
-        signers = (await closing(ops, await make_operation(ops, fbo_processed=True)))["signers"]
+        signers = (await closing(ops, await ready_operation(ops)))["signers"]
         assert [x["step_code"] for x in signers] == list(SIGNING_STEPS)
         assert [x["role_name"] for x in signers] == [
             "Piloto",
@@ -361,7 +363,7 @@ class TestSigners:
     async def test_each_role_can_sign_only_its_own_step(
         self, ops, admin, pilot, maintenance, avsec, general
     ):
-        op = await make_operation(ops, fbo_processed=True)
+        op = await ready_operation(ops)
 
         def can(body):
             return [x["step_code"] for x in body["signers"] if x["can_sign"]]
@@ -382,7 +384,7 @@ class TestSigners:
         assert first["can_sign"] is False
 
     async def test_signing_without_a_stored_signature_does_not_count_as_signed(self, ops):
-        op = await make_operation(ops, fbo_processed=True)
+        op = await ready_operation(ops)
         signer = await signer_of(ops, "sign_avsec", with_signature=False)
         assert (await decide(signer, op, "sign_avsec")).status_code == 201
         entry = next(

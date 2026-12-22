@@ -39,10 +39,10 @@ async def test_real_operation_lifecycle(
         "planned_fuel": 450,
         "crew_inspection": True,
         "dosa_noted": True,
-        "fbo_processed": uses_fbo,
     }
     if uses_fbo:
-        plan["fbo_name"] = "caracas_flight_service"
+        instruction = await patch(general, op, payload={"fbo_processed": True, "fbo_name": "caracas_flight_service"})
+        assert instruction.status_code == 200, instruction.text
     planned = await patch(pilot, op, payload=plan)
     assert planned.status_code == 200, planned.text
     assert (await decide(pilot, op, "planning")).status_code == 201
@@ -51,16 +51,17 @@ async def test_real_operation_lifecycle(
             ground, op, payload={"fuel_requested": True, "fuel_quantity": 450, "tow_count": 2}
         )
     ).status_code == 200
+    fuel = await attach(ground, op, "fuel.pdf", field_key="fuel_slip_file")
     assert (await decide(ground, op, "ground")).status_code == 201
+    assert (await decide(pilot, op, "preflight")).status_code == 201
     if uses_fbo:
         assert (await decide(avsec, op, "avsec")).status_code == 201
 
     proofs = {
         "dosa": ("dosa_payment_file", 25),
-        "fuel": ("fuel_slip_file", 450),
         "per_diem": ("per_diem_invoice", 120),
     }
-    receipts = []
+    receipts = [("fuel", fuel["files"][-1], 450)]
     amounts = []
     for concept, (key, amount) in proofs.items():
         uploaded = await attach(pilot, op, f"{concept}.pdf", field_key=key)
@@ -157,7 +158,7 @@ async def test_real_operation_lifecycle(
         assert signed.status_code == 201, signed.text
     summary = await closing(accounting, op)
     assert summary["ready"], summary["blockers"]
-    result = await patch(accounting, op, status_code="closed")
+    result = await patch(general, op, status_code="closed")
     assert result.status_code == 200, result.text
     assert result.json()["status_code"] == "closed"
     final = await closing(accounting, op)

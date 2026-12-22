@@ -5,6 +5,7 @@ from fastapi_restful.cbv import cbv
 
 from app.api.base import ContractController
 from app.config.attachments import FIELD_KEY_MAX, MAX_BYTES
+from app.config.tickets import PERM_DECIDE_ANY
 from app.config.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_NUMBER, MAX_PENDING_PAGE_SIZE
 from app.schemas.attachment import (
     AttachmentLink,
@@ -37,7 +38,10 @@ class TicketAttachmentController(ContractController):
     schema_class = TicketRead
 
     def validation_context(self):
-        return {"permissions": self.service.principal.permissions}
+        principal = self.service.principal
+        return {"permissions": principal.permissions,
+                "sees_full_ticket": bool(principal.sees_full_ticket) or PERM_DECIDE_ANY in principal.permissions,
+                "role_id": principal.role_id, "role_code": principal.role_code}
 
     @ticket_router.get(
         "/{id}/attachments/", response_model=list[AttachmentRead], summary="Files of a ticket"

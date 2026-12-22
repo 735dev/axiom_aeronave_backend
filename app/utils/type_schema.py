@@ -141,7 +141,7 @@ def normalize_fields(raw: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 not key
                 or not KEY_PATTERN.match(key)
                 or key == item["key"]
-                or kinds.get(key) != FieldType.CHECKBOX.value
+                or kinds.get(key) not in {FieldType.CHECKBOX.value, FieldType.CHECKBOX_GROUP.value}
             ):
                 raise _fail(
                     f"El campo «{item['label']}» solo puede mostrarse cuando «{key or parent}» "

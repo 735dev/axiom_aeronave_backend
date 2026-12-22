@@ -203,28 +203,31 @@ class TestCloseGuards:
         r = await close_operation(ops, op)
         assert r.status_code == 422 and expense["code"] in r.json()["detail"]
 
-    async def test_an_unvalidated_receipt_blocks(self, ops, pilot):
+    async def test_an_unvalidated_receipt_blocks(self, ops, pilot, accounting):
         await set_signature(ops)
         op = await ready_operation(ops)
         expense = await make_expense(pilot, op)
         await attach(ops, expense, "recibo.png", content=readable_png())
         await sign(ops, op)
+        verification = await decide(accounting, expense, "verify")
+        assert verification.status_code == 422, verification.text
         r = await close_operation(ops, op)
-        assert r.status_code == 422 and "sin validar" in r.json()["detail"]
+        assert r.status_code == 422 and expense["code"] in r.json()["detail"]
 
-    async def test_validating_the_receipt_unblocks(self, ops, pilot):
+    async def test_validating_the_receipt_unblocks(self, ops, pilot, accounting):
         await set_signature(ops)
         op = await ready_operation(ops)
         expense = await make_expense(pilot, op)
-        await validate_support(ops, expense, 100)
+        await validate_support(accounting, expense, 100)
+        assert (await decide(accounting, expense, "verify")).status_code == 201
         await sign(ops, op)
         assert (await close_operation(ops, op)).status_code == 200
 
-    async def test_a_rejected_expense_without_support_does_not_block(self, ops, pilot):
+    async def test_a_rejected_expense_without_support_does_not_block(self, ops, pilot, accounting):
         await set_signature(ops)
         op = await ready_operation(ops)
         expense = await make_expense(pilot, op)
-        await patch(ops, expense, status_code="rejected")
+        assert (await patch(accounting, expense, status_code="rejected")).status_code == 200
         await sign(ops, op)
         assert (await close_operation(ops, op)).status_code == 200
 
@@ -257,12 +260,12 @@ class TestCloseGuards:
 
 
 class TestStamp:
-    async def test_close_stamps_who_when_totals_files_and_folder(self, ops, pilot):
+    async def test_close_stamps_who_when_totals_files_and_folder(self, ops, pilot, accounting):
         await set_signature(ops)
         op = await ready_operation(ops)
         expense = await supported_expense(pilot, op, amount=100)
         await attach(ops, op, "m.pdf", field_key="manifest")
-        await patch(ops, expense, status_code="verified")
+        assert (await decide(accounting, expense, "verify")).status_code == 201
         await sign(ops, op)
         before = await closing(ops, op)
         r = await close_operation(ops, op)
@@ -340,10 +343,10 @@ class TestStamp:
 
 
 class TestImmutability:
-    async def test_any_later_change_is_409(self, ops):
+    async def test_any_later_change_is_409(self, ops, admin):
         op = await closed_operation(ops)
-        assert (await patch(ops, op, title="otro")).status_code == 409
-        assert (await patch(ops, op, status_code="planned")).status_code == 409
+        assert (await patch(admin, op, title="otro")).status_code == 409
+        assert (await patch(admin, op, status_code="planned")).status_code == 409
 
     async def test_the_body_cannot_rewrite_the_stamp(self, ops):
         op = await closed_operation(ops)

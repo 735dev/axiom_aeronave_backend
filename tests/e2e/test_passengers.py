@@ -5,7 +5,7 @@ import uuid
 import pytest_asyncio
 
 from tests.e2e.attachments_support import attach, files_of
-from tests.e2e.closing_support import audit_events, closed_operation
+from tests.e2e.closing_support import record_preflight, audit_events, closed_operation
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import FUTURE_DAY, make_expense, make_operation, patch, ticket_url
 
@@ -21,6 +21,9 @@ JUAN = {
     "document": "E 87.654.321",
     "nationality": "CO",
     "birth_date": "1988-07-02",
+    "is_foreign": True,
+    "passport_number": "AB87654321",
+    "passport_expires_on": "2099-12-31",
 }
 
 
@@ -100,6 +103,8 @@ class TestManifest:
         op = await make_operation(ops)
         child = person(
             "Ana Niño",
+            birth_date="2014-01-01",
+            birth_record="PARTIDA12345",
             is_minor=True,
             has_disability=True,
             needs_wheelchair=True,
@@ -138,7 +143,7 @@ class TestManifest:
         await put(ops, op, [person("Solo Uno")])
         assert [p["full_name"] for p in await manifest(ops, op)] == ["Solo Uno"]
 
-    async def test_the_list_replaces_a_previous_headcount_until_departure(self, ops):
+    async def test_the_list_replaces_a_previous_headcount_until_departure(self, ops, pilot):
         op = await make_operation(
             ops,
             passengers_adults=2,
@@ -153,7 +158,8 @@ class TestManifest:
         assert cleared.status_code == 200
         assert await manifest(ops, op) == []
         await put(ops, op, [person("Otra")])
-        left = await patch(ops, op, payload={"actual_departure": "08:15"})
+        await record_preflight(pilot, op)
+        left = await patch(pilot, op, payload={"actual_departure": "08:15"})
         assert left.status_code == 200, left.text
         blocked = await put(ops, op, [person("Tarde")])
         assert blocked.status_code == 409
@@ -537,7 +543,7 @@ class TestCrossScope:
     )
 
     async def _foreign_manifest(self, ops):
-        t = tag()
+        t = str(uuid.uuid4().int % 10**9).zfill(9)
         op = await make_operation(ops)
         assert (await put(ops, op, [person(f"Reservado {t}", f"V{t}")])).status_code == 200
         return op, t
