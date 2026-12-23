@@ -11,6 +11,7 @@ from app.config.audit import AuditEntity
 from app.config.catalogs import CATALOG_USAGE, is_user_source, user_source_role
 from app.models.access import AppUser, Role
 from app.models.catalog import CatalogItem
+from app.models.calendar_event import CalendarEvent
 from app.models.ticket import Ticket
 from app.repositories.base import AuditedRepository
 
@@ -211,6 +212,11 @@ class CatalogItemRepository(AuditedRepository[CatalogItem]):
         )
 
     async def _rewrite_aircraft_uses(self, old: str, new: str, label: str) -> None:
+        await self.session.execute(
+            update(CalendarEvent)
+            .where(func.upper(CalendarEvent.aircraft_code) == old.upper())
+            .values(aircraft_code=new)
+        )
         await self.session.execute(
             update(AppUser)
             .where(func.upper(AppUser.aircraft_id) == old.upper())

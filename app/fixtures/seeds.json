@@ -396,6 +396,12 @@
       "name": "Crear y completar aeropuertos",
       "module_code": "catalogs",
       "is_system": true
+    },
+    {
+      "code": "catalogs.aircrafts.manage",
+      "name": "Gestionar disponibilidad de aeronaves",
+      "module_code": "catalogs",
+      "is_system": true
     }
   ],
   "roles": [
@@ -469,7 +475,9 @@
         "notifications.view",
         "tickets.sign",
         "calendar.view",
-        "calendar.manage"
+        "calendar.manage",
+        "catalogs.view",
+        "catalogs.aircrafts.manage"
       ]
     },
     {
@@ -2784,6 +2792,15 @@
           "is_initial": false,
           "is_final": false,
           "counts_as_committed": false
+        },
+        {
+          "code": "flight_blocked",
+          "name": "No autorizado para despegar",
+          "color": "danger",
+          "sort_order": 7,
+          "is_initial": false,
+          "is_final": false,
+          "counts_as_committed": true
         }
       ],
       "steps": [
@@ -3037,6 +3054,15 @@
           "name": "Rechazado",
           "color": "danger",
           "sort_order": 3,
+          "is_initial": false,
+          "is_final": true,
+          "counts_as_committed": false
+        },
+        {
+          "code": "cancelled",
+          "name": "Anulado",
+          "color": "default",
+          "sort_order": 4,
           "is_initial": false,
           "is_final": true,
           "counts_as_committed": false
@@ -3626,6 +3652,15 @@
               "only_this_step": true
             }
           ]
+        },
+        {
+          "code": "cancelled",
+          "name": "Anulado",
+          "color": "default",
+          "sort_order": 6,
+          "is_initial": false,
+          "is_final": true,
+          "counts_as_committed": false
         }
       ],
       "steps": [
@@ -3757,6 +3792,15 @@
           "is_initial": false,
           "is_final": true,
           "counts_as_committed": true
+        },
+        {
+          "code": "cancelled",
+          "name": "Anulado",
+          "color": "default",
+          "sort_order": 4,
+          "is_initial": false,
+          "is_final": true,
+          "counts_as_committed": false
         }
       ],
       "steps": [

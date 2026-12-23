@@ -155,7 +155,8 @@ class TestFormulaInjection:
 
 
 class TestPermission:
-    async def test_a_pilot_gets_403(self, pilot):
+    async def test_a_role_without_analytics_gets_403(self, new_account):
+        pilot, _, _ = await new_account(["tickets.view"])
         assert (await export(pilot, "2020-05")).status_code == 403
 
     async def test_anonymous_gets_401(self, anon):
@@ -164,13 +165,15 @@ class TestPermission:
     async def test_operations_may_export_it_holds_analytics(self, ops):
         assert (await export(ops, "2020-05")).status_code == 200
 
-    async def test_a_forbidden_export_leaves_no_event(self, pilot, admin):
+    async def test_a_forbidden_export_leaves_no_event(self, new_account, admin):
+        pilot, _, _ = await new_account(["tickets.view"])
         period = fresh_month()[0]
-        await export(pilot, period)
+        assert (await export(pilot, period)).status_code == 403
         events = await audit_events(admin, action="export", entity="reconciliation")
         assert not [e for e in events if e["entity_id"] == period]
 
-    async def test_a_role_without_analytics_cannot_post_the_record_either(self, pilot):
+    async def test_a_role_without_analytics_cannot_post_the_record_either(self, new_account):
+        pilot, _, _ = await new_account(["tickets.view"])
         r = await pilot.post(f"{API}/reconciliation/export/", json={"period": "2020-05"})
         assert r.status_code == 403
 

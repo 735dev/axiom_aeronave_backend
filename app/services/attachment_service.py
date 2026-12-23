@@ -463,7 +463,8 @@ class AttachmentService(ProjectService[TicketAttachment]):
     ):
         """Propose the receipt's data. Never blocks or undoes the upload: a provider failure is
         an 'unreadable' reading and the person types it in."""
-        if not self._reads(info, ticket.type):
+        # A payment receipt documents the disbursement, not the cost of the expense.
+        if attachment.field_key == "payment_proof" or not self._reads(info, ticket.type):
             return None
         hints = await self.tickets.reading_hints(ticket.type)
         if hints is None:

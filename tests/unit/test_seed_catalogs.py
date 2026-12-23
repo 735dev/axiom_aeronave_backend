@@ -2,7 +2,8 @@
 
 from types import SimpleNamespace
 
-from app.scripts.init import catalog_needs_refresh
+from app.scripts.init import catalog_needs_refresh, catalog_seed_values
+import json
 
 
 def test_an_old_tail_takes_the_real_sheet():
@@ -46,3 +47,40 @@ def test_airport_runway_capacity_remains_editable_after_seed():
     )
     item = {"name": "Maiquetía", "extra": "domestic", "sort_order": 1, "runway_length_m": 3500}
     assert not catalog_needs_refresh("airports", current, item)
+
+
+def test_aircraft_inactivation_survives_seed():
+    current = SimpleNamespace(
+        name="King Air 200", extra="king_air_200", sort_order=3, is_active=False
+    )
+    item = {"name": current.name, "extra": current.extra, "sort_order": 3}
+    assert not catalog_needs_refresh("aircrafts", current, item)
+    assert (
+        catalog_seed_values("aircrafts", current, {**item, "name": "Beechcraft King Air"})[
+            "is_active"
+        ]
+        is False
+    )
+
+
+def test_aircraft_grounding_and_expected_return_survive_seed():
+    current = SimpleNamespace(
+        name="YV2323",
+        extra='{"status":"maintenance","expected_return":"2027-01-03","regime":"rav_91"}',
+        sort_order=1,
+        is_active=True,
+    )
+    seed = {
+        "name": current.name,
+        "extra": '{"status":"operational","expected_return":"","regime":"rav_91"}',
+        "sort_order": 1,
+    }
+    assert not catalog_needs_refresh("aircraft_sheets", current, seed)
+    seed["extra"] = '{"status":"operational","regime":"rav_91","serial":"123"}'
+    result = json.loads(catalog_seed_values("aircraft_sheets", current, seed)["extra"])
+    assert result == {
+        "status": "maintenance",
+        "expected_return": "2027-01-03",
+        "regime": "rav_91",
+        "serial": "123",
+    }

@@ -24,6 +24,11 @@ TICKETS = f"{API}/tickets/"
 _slots = itertools.count()
 
 
+def reset_departures() -> None:
+    global _slots
+    _slots = itertools.count()
+
+
 def next_departure() -> str:
     """A free minute on the shared test day, so two creates do not reserve the same tail."""
     n = next(_slots)

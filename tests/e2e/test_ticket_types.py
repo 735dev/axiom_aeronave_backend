@@ -74,7 +74,7 @@ class TestListing:
 
     async def test_blocks_parent_close_flags(self, admin):
         assert (await type_by_code(admin, "technical_report"))["blocks_parent_close"] is True
-        assert (await type_by_code(admin, "expense"))["blocks_parent_close"] is False
+        assert (await type_by_code(admin, "expense"))["blocks_parent_close"] is True
 
     async def test_retrieve(self, admin):
         t = await type_by_code(admin, "expense")

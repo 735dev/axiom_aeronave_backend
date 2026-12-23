@@ -2,7 +2,7 @@
 
 import asyncio
 
-from tests.e2e.attachments_support import attach, readable_png
+from tests.e2e.attachments_support import attach, readable_png, record_payment
 from tests.e2e.closing_support import (
     audit_events,
     close_operation,
@@ -219,6 +219,7 @@ class TestCloseGuards:
         op = await ready_operation(ops)
         expense = await make_expense(pilot, op)
         await validate_support(accounting, expense, 100)
+        await record_payment(accounting, expense)
         assert (await decide(accounting, expense, "verify")).status_code == 201
         await sign(ops, op)
         assert (await close_operation(ops, op)).status_code == 200
@@ -265,6 +266,7 @@ class TestStamp:
         op = await ready_operation(ops)
         expense = await supported_expense(pilot, op, amount=100)
         await attach(ops, op, "m.pdf", field_key="manifest")
+        await record_payment(accounting, expense)
         assert (await decide(accounting, expense, "verify")).status_code == 201
         await sign(ops, op)
         before = await closing(ops, op)
@@ -274,7 +276,7 @@ class TestStamp:
         # The seal's own signer is the last to sign: Gerencia General.
         assert stamp["signed_by"] == "Gerencia General"
         assert stamp["signed_role"] == "Gerencia General"
-        assert stamp["has_signature"] is True and stamp["files_count"] == 2
+        assert stamp["has_signature"] is True and stamp["files_count"] == 3
         assert stamp["folder"].startswith("20") and stamp["signed_at"]
         assert stamp["totals"]["committed_base"] == expense["money"]["amount_base"]
         assert stamp["totals"] == before["totals"]

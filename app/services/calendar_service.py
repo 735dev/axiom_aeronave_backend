@@ -39,10 +39,12 @@ class CalendarService:
         repository: CalendarEventRepository,
         notifications: NotificationService,
         request: Request,
+        airworthiness,
     ):
         self.repository = repository
         self.notifications = notifications
         self.request = request
+        self.airworthiness = airworthiness
 
     @staticmethod
     def _read(event: CalendarEvent) -> dict:
@@ -126,9 +128,17 @@ class CalendarService:
 
     async def _with_duties(self, events: list[CalendarEvent]) -> list[dict]:
         pending = await self._duty_index(events)
+        statuses = await self.airworthiness.repository.ticket_statuses(
+            {event.ticket_id for event in events if event.ticket_id}
+        )
         rows = []
         for event in events:
             item = self._read(event)
+            if event.ticket_id in statuses:
+                code, name, color = statuses[event.ticket_id]
+                item.update(
+                    ticket_status_code=code, ticket_status_name=name, ticket_status_color=color
+                )
             duties, gaps = pending.get(event.id, ([], []))
             item["duties"] = duties
             item["gaps"] = gaps
@@ -250,6 +260,9 @@ class CalendarService:
     async def create(self, data: dict) -> dict:
         self._check_window(data["starts_at"], data.get("ends_at"))
         tail, blocks = self._tail(data)
+        await self.airworthiness.lock()
+        if blocks:
+            await self._validate_aircraft(tail)
         principal = current_principal(self.request)
         event = CalendarEvent(
             title=data["title"].strip(),
@@ -267,12 +280,20 @@ class CalendarService:
         self.repository.add(event)
         await self.repository.flush()
         await self.repository.session.refresh(event)
+        if blocks:
+            await self.airworthiness.sync_tail(tail)
         return (await self._with_duties([event]))[0]
 
+    async def _validate_aircraft(self, tail):
+        if not await self.airworthiness.repository.fleet_item("aircrafts", tail):
+            raise AdminError("validation", "La matrícula no existe.", field="aircraft_code")
+
     async def update(self, event_id: UUID, data: dict) -> dict:
+        await self.airworthiness.lock()
         event = await self.repository.get(event_id)
         if event is None:
             raise AdminError("not_found", "El evento no existe.")
+        previous_tail = event.aircraft_code if event.blocks_aircraft else None
         if data.get("title"):
             event.title = data["title"].strip()
         if data.get("starts_at") is not None:
@@ -291,9 +312,11 @@ class CalendarService:
         if "aircraft_code" in data or "blocks_aircraft" in data:
             merged = {
                 "aircraft_code": data.get("aircraft_code", event.aircraft_code),
-                "blocks_aircraft": data["blocks_aircraft"]
-                if "blocks_aircraft" in data and data["blocks_aircraft"] is not None
-                else event.blocks_aircraft,
+                "blocks_aircraft": (
+                    data["blocks_aircraft"]
+                    if "blocks_aircraft" in data and data["blocks_aircraft"] is not None
+                    else event.blocks_aircraft
+                ),
                 "ends_at": event.ends_at,
             }
             tail, blocks = self._tail(merged)
@@ -302,16 +325,32 @@ class CalendarService:
         if "assignee_ids" in data:
             self._assign(event, await self._users(data.get("assignee_ids") or []))
         self._check_window(event.starts_at, event.ends_at)
+        if event.blocks_aircraft:
+            self._tail(
+                {
+                    "aircraft_code": event.aircraft_code,
+                    "blocks_aircraft": True,
+                    "ends_at": event.ends_at,
+                }
+            )
+            await self._validate_aircraft(event.aircraft_code)
         await self.repository.flush()
         await self.repository.session.refresh(event)
+        for tail in {previous_tail, event.aircraft_code if event.blocks_aircraft else None} - {
+            None
+        }:
+            await self.airworthiness.sync_tail(tail)
         return (await self._with_duties([event]))[0]
 
     async def delete(self, event_id: UUID) -> None:
+        await self.airworthiness.lock()
         event = await self.repository.get(event_id)
         if event is None:
             raise AdminError("not_found", "El evento no existe.")
+        tail = event.aircraft_code if event.blocks_aircraft else None
         await self.repository.delete(event)
         await self.repository.flush()
+        await self.airworthiness.sync_tail(tail)
 
     async def dispatch_due(self) -> int:
         """Turn due reminders into notices. A reminder older than two days is marked and skipped."""

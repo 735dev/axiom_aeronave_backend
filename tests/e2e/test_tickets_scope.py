@@ -1,5 +1,6 @@
 import pytest
 
+from tests.e2e.closing_support import record_preflight
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
     EXPENSE,
@@ -168,9 +169,9 @@ class TestIdor:
         assert (await api.delete(ticket_url(op))).status_code == 405
 
     async def test_a_visible_ticket_of_the_same_user_works(self, new_account, admin):
-        api = await only(new_account, "tickets.view.expense", "tickets.edit")
-        exp = await make_expense(admin, await make_operation(admin))
-        assert (await patch(api, exp, title="mío")).status_code == 200
+        api = await only(new_account, "tickets.view", "tickets.create.expense", "tickets.edit")
+        exp = await make_expense(api, await make_operation(admin))
+        assert (await patch(api, exp, payload={"notes": "mío"})).status_code == 200
 
     async def test_foreign_extraction_of_a_visible_ticket_is_404(self, accounting, admin):
         a = await make_expense(admin, await make_operation(admin))
@@ -211,11 +212,13 @@ class TestEditAndCreatePermissions:
         assert r.status_code == 403
 
     async def test_edit_per_type(self, new_account, admin):
-        api = await only(new_account, "tickets.view", "tickets.edit.expense")
+        api = await only(
+            new_account, "tickets.view", "tickets.create.expense", "tickets.edit.expense"
+        )
         op = await make_operation(admin)
-        exp = await make_expense(admin, op)
-        assert (await patch(api, exp, title="ok")).status_code == 200
-        assert (await patch(api, op, title="no")).status_code == 403
+        exp = await make_expense(api, op)
+        assert (await patch(api, exp, payload={"notes": "ok"})).status_code == 200
+        assert (await patch(api, op, payload={"route_note": "no"})).status_code == 403
 
     async def test_view_only_user_cannot_edit(self, new_account, admin):
         api = await only(new_account, "tickets.view")
@@ -242,7 +245,9 @@ class TestEditAndCreatePermissions:
             for t in (await admin.get(f"{TICKETS}?parent_id={op['id']}")).json()["data"]
             if t["type_code"] == "technical_report"
         )
-        assert (await patch(maintenance, report, payload={"observations": "ok"})).status_code == 200
+        assert (
+            await patch(maintenance, report, payload={"corrective_action": "ok"})
+        ).status_code == 200
 
 
 class TestFieldPermissions:
@@ -347,9 +352,9 @@ class TestDecisions:
         assert d["step_code"] == "planning" and d["decision"] == "done" and d["observation"] == "ok"
         assert d["decided_by"] and d["decided_at"]
 
-    async def test_another_role_may_not(self, pilot, admin):
+    async def test_another_role_may_not(self, maintenance, admin):
         op = await make_operation(admin)
-        r = await pilot.post(
+        r = await maintenance.post(
             ticket_url(op, "decisions/"), json={"step_code": "planning", "decision": "done"}
         )
         assert r.status_code == 403
@@ -358,7 +363,7 @@ class TestDecisions:
     async def test_the_pilot_decides_their_own_step(self, pilot, admin):
         op = await make_operation(admin)
         r = await pilot.post(
-            ticket_url(op, "decisions/"), json={"step_code": "requirements", "decision": "done"}
+            ticket_url(op, "decisions/"), json={"step_code": "planning", "decision": "done"}
         )
         assert r.status_code == 201
 
@@ -397,6 +402,8 @@ class TestDecisions:
             ticket_url(op, "decisions/"), json={"step_code": "planning", "decision": "done"}
         )
         assert planning.json()["status_code"] == "planned"
+        await record_preflight(pilot, op)
+        assert (await patch(pilot, op, payload={"actual_arrival": "18:00"})).status_code == 200
         started = await pilot.post(
             ticket_url(op, "decisions/"), json={"step_code": "requirements", "decision": "done"}
         )

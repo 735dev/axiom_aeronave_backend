@@ -65,8 +65,11 @@ class TestRouteRegistry:
             r = await bad.request(method.upper(), _fill(path), json={})
             assert r.status_code == 401, (method, path, r.status_code)
 
-    async def test_no_route_is_open_to_a_pilot_by_accident(self, pilot, anon):
-        """The pilot holds only ticket permissions: admin routes must answer 403."""
+    async def test_no_permission_route_is_open_to_a_role_without_permissions(
+        self, new_account, anon
+    ):
+        """An authenticated account without permissions can only access self-service routes."""
+        account, _, _ = await new_account([])
         allowed_for_authenticated = {
             ("get", f"{API}/auth/me/"),
             ("patch", f"{API}/auth/me/"),
@@ -75,45 +78,13 @@ class TestRouteRegistry:
             ("get", f"{API}/auth/me/signature/"),
             ("patch", f"{API}/auth/me/signature/"),
             ("get", f"{API}/modules/"),
-            # Pickers and the day's rate: read-only helpers of the ticket form.
             ("get", f"{API}/user-options/"),
             ("get", f"{API}/exchange-rate/"),
             ("get", f"{API}/catalog-items/"),
             ("get", f"{API}/catalog-items/{{id}}/"),
-            # The pilot works tickets, so it reads the forms and the timeline of its own.
-            ("get", f"{API}/ticket-types/"),
-            ("get", f"{API}/ticket-types/{{id}}/"),
-            ("get", f"{API}/tickets/"),
-            ("get", f"{API}/tickets/{{id}}/"),
-            ("post", f"{API}/tickets/"),
-            ("patch", f"{API}/tickets/{{id}}/"),
-            ("get", f"{API}/tickets/{{id}}/history/"),
-            ("post", f"{API}/tickets/{{id}}/decisions/"),
-            ("get", f"{API}/tickets/{{id}}/extractions/"),
-            ("post", f"{API}/tickets/{{id}}/extractions/"),
-            ("post", f"{API}/tickets/{{id}}/extractions/{{extraction_id}}/validate/"),
-            # Closing summary and manifest follow ticket scope; the passenger search is scoped
-            # in the query (404 when the caller reads no operation).
-            ("get", f"{API}/tickets/{{id}}/closing/"),
-            ("get", f"{API}/tickets/{{id}}/passengers/"),
-            ("put", f"{API}/tickets/{{id}}/passengers/"),
-            ("post", f"{API}/tickets/{{id}}/passengers/"),
-            # Attachments follow ticket scope (404 outside it); notices are the caller's own.
-            ("get", f"{API}/tickets/{{id}}/attachments/"),
-            ("post", f"{API}/tickets/{{id}}/attachments/"),
-            ("get", f"{API}/tickets/{{id}}/attachments/{{file_id}}/download/"),
-            ("post", f"{API}/tickets/{{id}}/attachments/{{file_id}}/validate/"),
-            ("delete", f"{API}/tickets/{{id}}/attachments/{{file_id}}/"),
-            ("post", f"{API}/attachments/extract/"),
-            ("get", f"{API}/attachments/pending/"),
-            ("get", f"{API}/notifications/"),
-            ("patch", f"{API}/notifications/{{id}}/"),
-            ("post", f"{API}/notifications/read-all/"),
         }
         for method, path in await _routes(anon):
             if (method, path) in PUBLIC or (method, path) in allowed_for_authenticated:
                 continue
-            if method == "post" and path.endswith("/auth/logout/"):
-                continue
-            r = await pilot.request(method.upper(), _fill(path), json={})
+            r = await account.request(method.upper(), _fill(path), json={})
             assert r.status_code == 403, (method, path, r.status_code)

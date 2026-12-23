@@ -18,6 +18,7 @@ from app.utils.airport_control import CONTROLLED, UNCONTROLLED
 from app.models.catalog import CatalogItem
 from app.repositories.catalog import CatalogItemRepository
 from app.services.base import ProjectService
+from app.services.airworthiness import AIRCRAFT_MANAGE, BLOCKING_CONDITIONS, sheet_data
 from app.services.bulk_import import BulkImportMixin
 from app.services.notification_service import NotificationService
 from app.utils.bulk_import import RowPlan
@@ -30,16 +31,8 @@ _CODE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 
 def sheet_status(extra: str | None) -> str:
-    """Status stored in an aircraft sheet. Empty when the extra is not that JSON."""
-    if not extra or not str(extra).lstrip().startswith("{"):
-        return ""
-    try:
-        data = json.loads(extra)
-    except json.JSONDecodeError:
-        return ""
-    if not isinstance(data, dict):
-        return ""
-    return str(data.get("status") or "").strip()
+    """Status stored in an aircraft sheet."""
+    return str(sheet_data(extra).get("status") or "").strip()
 
 
 def returned_to_service(before: str | None, after: str | None) -> bool:
@@ -64,6 +57,12 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         return (
             principal.role_code in {"pilot", "copilot"}
             and "catalogs.manage" not in principal.permissions
+        )
+
+    def _aircraft_only(self) -> bool:
+        return (
+            AIRCRAFT_MANAGE in self.principal.permissions
+            and "catalogs.manage" not in self.principal.permissions
         )
 
     def get_filters(self, filters: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -101,7 +100,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
                 "items_count": counts.get(d.key, 0),
             }
             for d in CATALOG_DEFINITIONS
-            if not self._airports_only() or d.key == "airports"
+            if (not self._airports_only() or d.key == "airports")
+            and (not self._aircraft_only() or d.key == "aircrafts")
         ]
 
     @staticmethod
@@ -153,13 +153,14 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
 
     async def import_apply_plan(self, plan: RowPlan, context) -> None:
         if plan.action == "update":
-            before = plan.target.extra
+            if context["catalog"] in {"aircrafts", SHEETS_CATALOG}:
+                await self.update(plan.target.id, plan.data)
+                return
             await self.repository.update(plan.target.id, plan.data)
-            if context["catalog"] == SHEETS_CATALOG:
-                await bind_fixed_crew(
-                    self.repository.session, plan.target.code, plan.data.get("extra")
-                )
-                await self._aircraft_returned(plan.target.code, before, plan.data.get("extra"))
+            return
+        if context["catalog"] in {"aircrafts", SHEETS_CATALOG}:
+            await self.create({**plan.data, "catalog": context["catalog"]})
+            context["next_order"] += 1
             return
         order = plan.data.pop("sort_order", None)
         await self.repository.create(
@@ -190,6 +191,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
     async def create(self, payload, check_fields=None) -> CatalogItem:
         data = payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
         catalog = data["catalog"]
+        if catalog in {"aircrafts", SHEETS_CATALOG}:
+            await self.airworthiness.lock()
         if "catalogs.manage" not in self.principal.permissions and catalog != "airports":
             raise TicketError("forbidden", "Solo puedes completar el catálogo de aeropuertos.")
         if catalog not in CATALOG_KEYS:
@@ -232,6 +235,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         )
         if catalog == SHEETS_CATALOG:
             await bind_fixed_crew(self.repository.session, created.code, created.extra)
+        if catalog in {"aircrafts", SHEETS_CATALOG}:
+            await self.airworthiness.sync_tail(created.code)
         return created
 
     async def save_daily_quotes(
@@ -262,12 +267,48 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
 
     async def update(self, id, data) -> CatalogItem:  # noqa: A002
         payload = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
+        await self.airworthiness.lock()
         item = await self.repository.get_scoped(id)
         if item is None:
             raise NotFoundException(f"id={id} no encontrado")
         if "catalogs.manage" not in self.principal.permissions:
-            if item.catalog != "airports" or ("is_active" in payload and payload["is_active"] != item.is_active):
-                raise TicketError("forbidden", "Solo puedes completar la información de aeropuertos.")
+            can_aircraft = AIRCRAFT_MANAGE in self.principal.permissions
+            if can_aircraft and item.catalog == "aircrafts" and set(payload) == {"is_active"}:
+                pass
+            elif can_aircraft and item.catalog == SHEETS_CATALOG and set(payload) == {"extra"}:
+                before_sheet, after_sheet = sheet_data(item.extra), sheet_data(payload.get("extra"))
+                fields = {
+                    key
+                    for key in before_sheet.keys() | after_sheet.keys()
+                    if before_sheet.get(key) != after_sheet.get(key)
+                }
+                if fields - {"status", "expected_return"} or not after_sheet.get("status"):
+                    raise TicketError(
+                        "forbidden", "Solo puedes modificar la condición de la aeronave."
+                    )
+            elif (
+                "catalogs.airports.manage" not in self.principal.permissions
+                or item.catalog != "airports"
+                or ("is_active" in payload and payload["is_active"] != item.is_active)
+            ):
+                raise TicketError("forbidden", "No puedes administrar este registro del catálogo.")
+        if item.catalog == SHEETS_CATALOG and "extra" in payload:
+            condition = sheet_status(payload.get("extra"))
+            if condition and condition not in await self.repository.active_codes(
+                "aircraft_statuses"
+            ):
+                raise AdminError(
+                    "validation", "Selecciona una condición válida de aeronave.", field="extra"
+                )
+            if (
+                condition not in BLOCKING_CONDITIONS
+                and await self.airworthiness.repository.grounded_report(item.code)
+            ):
+                raise AdminError(
+                    "validation",
+                    "La aeronave tiene un reporte técnico detenido pendiente de resolver.",
+                    field="extra",
+                )
         if payload.get("is_active") is None:
             payload.pop("is_active", None)
         if payload.get("name") is None:
@@ -313,6 +354,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         if item.catalog == SHEETS_CATALOG and "extra" in allowed:
             await bind_fixed_crew(self.repository.session, updated.code, updated.extra)
             await self._aircraft_returned(updated.code, before, updated.extra)
+        if item.catalog in {"aircrafts", SHEETS_CATALOG}:
+            await self.airworthiness.sync_tail(updated.code)
         return updated
 
     async def _accept_code(
@@ -408,9 +451,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         """Tell the flight crew and general management when a tail comes back to service.
 
         A first load, or a sheet that was already operational, does not notify.
-        A non-operational aircraft can still be assigned to an operation.
         """
-        if not returned_to_service(before, after):
+        if not returned_to_service(before, after) or await self.airworthiness.global_reason(tail):
             return
         notifications = getattr(self, "notifications", None)
         roles = getattr(self, "roles", None)
@@ -425,6 +467,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         )
 
     async def delete(self, id) -> bool:  # noqa: A002
+        await self.airworthiness.lock()
         item = await self.repository.get_scoped(id)
         if item is None:
             raise NotFoundException(f"id={id} no encontrado")

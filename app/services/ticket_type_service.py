@@ -215,6 +215,27 @@ class TicketTypeService(ProjectService[TicketType]):
     async def _check_statuses(self, record: TicketType, statuses: list[dict[str, Any]]) -> None:
         """A status that tickets sit in cannot disappear from the definition."""
         wanted = {s["code"] for s in statuses}
+        required = {
+            "operation": "flight_blocked",
+            "technical_report": "cancelled",
+            "expense": "cancelled",
+            "inac_permit": "cancelled",
+        }.get(record.code)
+        if required:
+            protected = next((s for s in statuses if s["code"] == required), None)
+            final = required == "cancelled"
+            if (
+                protected is None
+                or protected["is_initial"]
+                or protected["is_final"] != final
+                or protected["counts_as_committed"] == final
+                or protected["advance_rules"]
+            ):
+                raise TicketError(
+                    "protected",
+                    f"El estado {required} forma parte del flujo automático de mantenimiento y anulación.",
+                    "statuses",
+                )
         in_use = await self.repository.status_codes_in_use(record.id)
         lost = sorted(in_use - wanted)
         if lost:

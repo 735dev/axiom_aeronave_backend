@@ -1,4 +1,8 @@
+import uuid
+
 import pytest
+
+from tests.e2e.attachments_support import record_payment
 
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
@@ -84,16 +88,25 @@ class TestFiring:
         assert op["rule_hits"] == []
 
     async def test_more_than_19_passenger_seats_warns(self, admin):
-        over = await make_operation(admin, passengers=20)
+        tail = f"YV{uuid.uuid4().hex[:6].upper()}"
+        created = await admin.post(
+            f"{API}/catalog-items/",
+            json={
+                "catalog": "aircrafts",
+                "code": tail,
+                "name": "Prueba de capacidad",
+                "extra": "king_air_200",
+            },
+        )
+        assert created.status_code == 201, created.text
+        over = await make_operation(admin, aircraft=tail, passengers_adults=20)
         assert any(h["rule_name"].startswith("Más de 19 personas") for h in over["rule_hits"])
-        within = await make_operation(admin, passengers=8)
+        within = await make_operation(admin, aircraft=tail, passengers_adults=8)
         assert not any(h["rule_name"].startswith("Más de 19 personas") for h in within["rule_hits"])
 
     async def test_dangerous_goods_require_authorization(self, admin):
         op = await make_operation(admin, dangerous_goods=True)
-        assert any(
-            h["rule_name"].startswith("Mercancías peligrosas") for h in op["rule_hits"]
-        )
+        assert any(h["rule_name"].startswith("Mercancías peligrosas") for h in op["rule_hits"])
         assert any(h["action"] == "require_authorization" for h in op["rule_hits"])
 
     async def test_firing_is_audited_with_the_reason(self, admin):
@@ -227,6 +240,7 @@ class TestAuthorizationGate:
 
     async def test_unflagged_expenses_verify_freely(self, admin):
         t = await big(admin, 50)
+        await record_payment(admin, t, invoice=True)
         assert (await patch(admin, t, status_code="verified")).status_code == 200
 
     async def test_without_the_permission_authorizing_is_403(self, pilot, admin):
@@ -245,6 +259,7 @@ class TestAuthorizationGate:
     async def test_authorized_expense_can_be_verified(self, director, admin):
         t = await big(admin, 800)
         await director.post(ticket_url(t, "authorize/"), json={})
+        await record_payment(admin, t, invoice=True)
         assert (await patch(admin, t, status_code="verified")).status_code == 200
 
     async def test_authorization_is_recorded_as_a_decision(self, director, admin):
@@ -265,11 +280,13 @@ class TestAuthorizationGate:
         await director.post(ticket_url(t, "authorize/"), json={})
         await patch(admin, t, payload={"amount": 900})
         await director.post(ticket_url(t, "authorize/"), json={})
+        await record_payment(admin, t, invoice=True)
         assert (await patch(admin, t, status_code="verified")).status_code == 200
 
     async def test_lowering_below_the_threshold_removes_the_need(self, director, admin):
         t = await big(admin, 800)
         await patch(admin, t, payload={"amount": 100})
+        await record_payment(admin, t, invoice=True)
         assert (await patch(admin, t, status_code="verified")).status_code == 200
 
     async def test_nothing_to_authorize_is_422(self, director, admin):
@@ -307,6 +324,7 @@ class TestAuthorizationGate:
         a = await make_expense(admin, op, amount=800)
         b = await make_expense(admin, op, amount=900)
         await director.post(ticket_url(a, "authorize/"), json={})
+        await record_payment(admin, a, invoice=True)
         assert (await patch(admin, a, status_code="verified")).status_code == 200
         assert (await patch(admin, b, status_code="verified")).status_code == 422
 
@@ -322,7 +340,8 @@ class TestRuleAdministration:
         assert len(names) >= 4
 
     async def test_list_filters_by_type(self, admin):
-        assert (await admin.get(f"{RULES}?type_code=operation")).json() == []
+        operations = (await admin.get(f"{RULES}?type_code=operation")).json()
+        assert operations and {r["type_code"] for r in operations} == {"operation"}
         rows = (await admin.get(f"{RULES}?type_code=expense")).json()
         assert rows and {r["type_code"] for r in rows} == {"expense"}
 

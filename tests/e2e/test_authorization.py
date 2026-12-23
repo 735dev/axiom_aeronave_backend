@@ -36,15 +36,19 @@ class TestAdminEndpointGuards:
         r = await anon.request(method, path, json=body)
         assert r.status_code == 401
 
-    async def test_pilot_gets_403(self, pilot, method, path, body, permission):
-        r = await pilot.request(method, path, json=body)
+    async def test_role_without_permission_gets_403(
+        self, new_account, method, path, body, permission
+    ):
+        api, _, _ = await new_account([])
+        r = await api.request(method, path, json=body)
         assert r.status_code == 403
         assert {"title", "detail"} <= r.json().keys()
 
     async def test_forbidden_body_does_not_reveal_existence(
-        self, pilot, method, path, body, permission
+        self, new_account, method, path, body, permission
     ):
-        r = await pilot.request(method, path, json=body)
+        api, _, _ = await new_account([])
+        r = await api.request(method, path, json=body)
         assert ZERO not in r.text
 
     async def test_holder_of_the_permission_passes_the_guard(

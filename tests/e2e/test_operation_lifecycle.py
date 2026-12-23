@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.e2e.attachments_support import attach, readable_png
+from tests.e2e.attachments_support import attach, readable_png, record_payment
 from tests.e2e.closing_support import closing, decide, set_signature, technical_reports
 from tests.e2e.test_passengers import manifest, person, put
 from tests.e2e.tickets_support import (
@@ -142,6 +142,8 @@ async def test_real_operation_lifecycle(
     open_summary = await closing(accounting, op)
     assert any(blocker["kind"] == "unresolved_child" for blocker in open_summary["blockers"])
     for expense in expenses:
+        if expense["payload"].get("concept") != "towing":
+            await record_payment(accounting, expense)
         verified = await decide(accounting, expense, "verify")
         assert verified.status_code == 201, verified.text
         assert verified.json()["status_code"] == "verified"
@@ -167,8 +169,10 @@ async def test_real_operation_lifecycle(
     assert sum(row["amount"] for row in final["expenses"] if row["counts"]) == sum(amounts)
     assert final["stamp"]["files_count"] == len(final["supports"])
     assert (
-        final["stamp"]["files_count"] == len(receipts) + 2
-    )  # passenger document and direct expense
+        final["stamp"]["files_count"] == len(receipts) + 2 + sum(
+            expense["payload"].get("concept") != "towing" for expense in expenses
+        )
+    )  # passenger document, direct expense, and payment receipts
     assert (await post_expense(accounting, op)).status_code == 409
     assert (
         await pilot.get(

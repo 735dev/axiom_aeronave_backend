@@ -174,7 +174,8 @@
     "access": "permission",
     "permissions": [
       "catalogs.manage",
-      "catalogs.airports.manage"
+      "catalogs.airports.manage",
+      "catalogs.aircrafts.manage"
     ]
   },
   "DELETE /api/v1/catalog-items/{id}/": {

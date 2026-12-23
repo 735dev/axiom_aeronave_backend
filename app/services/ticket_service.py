@@ -6,7 +6,7 @@ closing requirements). Persistence is the repository's; the controller only adap
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from collections.abc import Mapping
 from typing import Any
@@ -69,6 +69,13 @@ from app.repositories.ticket_extraction import TicketExtractionRepository
 from app.repositories.ticket_type import TicketTypeRepository
 from app.repositories.user import UserRepository
 from app.services.base import ProjectService
+from app.services.airworthiness import (
+    FLIGHT_BLOCKED,
+    airworthiness_observation,
+    awaiting_departure,
+    report_release_confirmed,
+    report_requires_airworthiness,
+)
 from app.services.period_lock import PeriodLockMixin
 from app.services.ticket_hooks import CLOSE_CHECKS, TICKET_HOOKS, TicketContext, TicketEvent
 from app.utils import numbering
@@ -108,7 +115,6 @@ from app.utils.operation_rules import (
 from app.utils.operation_scope import scope_for
 from app.repositories.passenger import TicketPassengerRepository
 from app.utils.person_identity import person_document_key
-from app.utils.dates import business_zone
 from app.utils.reservation import (
     aircraft_spans,
     occupation,
@@ -797,6 +803,13 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         """The operation is one calendar event, with the captain as responsible."""
         if type_code != OPERATION_TYPE_CODE:
             return
+        if ticket.status.code == "cancelled":
+            calendar = CalendarEventRepository(self.repository.session)
+            event = await calendar.flight_for(ticket.id)
+            if event is not None:
+                await calendar.delete(event)
+                await calendar.flush()
+            return
         payload = dict(ticket.payload or {})
         bounds = flight_bounds(payload, ZoneInfo(get_settings().BUSINESS_TIMEZONE))
         if bounds is None:
@@ -870,7 +883,10 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             for item in await self.repository.open_on_tail(tail, exclude_id):
                 for window in aircraft_spans(item.payload or {}):
                     windows.append(_busy_window("aircraft", item, window, None, None))
-            for start, end, title in await self._grounded(tail):
+            global_reason = await self.airworthiness.global_reason(tail)
+            if global_reason:
+                windows.append({"kind": "aircraft", "code": global_reason, "aircraft": tail, "name": None, "document": None, "start": "1900-01-01T00:00:00", "end": "9999-12-31T23:59:59"})
+            for start, end, title in await self.airworthiness.calendar_windows(tail):
                 windows.append(
                     {
                         "kind": "aircraft",
@@ -904,9 +920,13 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         payload: dict[str, Any],
         aircraft: str | None,
         exclude_id: Any | None,
+        *,
+        check_availability: bool = True,
     ) -> None:
         if ticket_type.code != OPERATION_TYPE_CODE or not aircraft:
             return
+        if check_availability:
+            await self.airworthiness.require_available(aircraft, payload)
         spans = aircraft_spans(payload)
         if not spans:
             return
@@ -927,47 +947,6 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 occupied_message(aircraft, item.code, item.payload or {}, window),
                 field="departure_time",
             )
-        grounded = await self._grounded(aircraft)
-        blocked = next(
-            (
-                title
-                for start, end, title in grounded
-                if any(overlaps(span, (start, end)) for span in spans)
-            ),
-            None,
-        )
-        if blocked is not None:
-            raise TicketError(
-                "validation",
-                f"{aircraft} está indisponible por {blocked}. "
-                "No se puede crear el vuelo en ese horario.",
-                field="departure_time",
-            )
-
-    async def _grounded(self, aircraft: str) -> list[tuple[datetime, datetime, str]]:
-        """Maintenance (or any calendar block) that takes this tail off the line."""
-        rows = (
-            (
-                await self.repository.session.execute(
-                    select(CalendarEvent).where(
-                        CalendarEvent.blocks_aircraft.is_(True),
-                        func.upper(CalendarEvent.aircraft_code) == aircraft.strip().upper(),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        found: list[tuple[datetime, datetime, str]] = []
-        zone = business_zone()
-        for event in rows:
-            start = event.starts_at.astimezone(zone).replace(tzinfo=None)
-            end_at = event.ends_at or (event.starts_at + timedelta(days=1))
-            end = end_at.astimezone(zone).replace(tzinfo=None)
-            if end <= start:
-                end = start + timedelta(minutes=1)
-            found.append((start, end, (event.title or "mantenimiento").strip() or "mantenimiento"))
-        return found
 
     def _reject_service(self, payload: dict[str, Any], passenger_count: int | None) -> None:
         problem = service_problem(payload, passenger_count)
@@ -1296,6 +1275,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
     # ------------------------------------------------------------------ create
 
     async def create(self, payload, check_fields=None) -> Ticket:
+        await self.airworthiness.lock()
         data = payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
         return await self._create_ticket(data, system=False)
 
@@ -1352,6 +1332,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 raise TicketError("validation", "Registra la verificación de prevuelo antes de confirmar el vuelo.")
             body.setdefault("preflight_findings", [])
         elif code == "technical_report" and parent is not None and (body.get("actual_departure") or body.get("actual_arrival")):
+            if awaiting_departure(parent):
+                await self.airworthiness.require_available(parent.aircraft_code, parent.payload or {})
             self._guard_preflight(parent)
 
         money = await self._value_money(ticket_type, body, parent, None)
@@ -1441,6 +1423,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             await self._open_technical_report(created)
         if ticket_type.code == OPERATION_TYPE_CODE:
             await self._register_fixed_expenses(created)
+            await self.airworthiness.sync_operation(created)
         # Opening the flight does not complete Planificación. That step is
         # registered on its own, the same as ground support or the crew.
         if not system:
@@ -1545,6 +1528,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
     # ------------------------------------------------------------------ update
 
     async def update(self, id, data) -> Ticket:  # noqa: A002
+        await self.airworthiness.lock()
         body = data.model_dump(exclude_unset=True) if hasattr(data, "model_dump") else dict(data)
         ticket = await self._scoped(id, lock=True)
         ticket_type = ticket.type
@@ -1670,6 +1654,17 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             await self._hooks(
                 TicketEvent.STATUS_CHANGED, updated, previous_status=before_status.code
             )
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            if updated.status.code == "cancelled":
+                await self.airworthiness.cancel_children(updated)
+                await self.airworthiness.sync_tail(updated.aircraft_code)
+            else:
+                await self.airworthiness.sync_operation(updated)
+        elif ticket_type.code == "technical_report" and target is not None:
+            if updated.status.code == "grounded":
+                await self.airworthiness.ground_report(updated)
+            else:
+                await self.airworthiness.sync_tail(updated.aircraft_code)
         await self._link_flight(updated, ticket_type.code)
         if ticket_type.code == OPERATION_TYPE_CODE and body.get("payload") is not None:
             await self._register_fixed_expenses(updated)
@@ -1713,6 +1708,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             if checked.changed & {"planned_fuel", "off_base"} and not any(d.step_code == "ground" and d.decision == "done" for d in ticket.decisions):
                 self._default_ground_fuel(merged, ticket.payload or {})
             if checked.changed & {"actual_departure", "actual_arrival"} and (merged.get("actual_departure") or merged.get("actual_arrival")):
+                if awaiting_departure(ticket):
+                    await self.airworthiness.require_available(ticket.aircraft_code, merged)
                 self._guard_preflight(ticket, merged)
             previous = ticket.payload or {}
             if "preflight_findings" in checked.changed and previous.get("preflight_findings") and not merged.get("preflight_findings"):
@@ -1722,6 +1719,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if ticket_type.code == "technical_report" and ticket.parent_id and checked.changed & {"actual_departure", "actual_arrival"} and (merged.get("actual_departure") or merged.get("actual_arrival")):
             parent = await self.repository.get_internal(ticket.parent_id)
             if parent is not None:
+                if awaiting_departure(parent):
+                    await self.airworthiness.require_available(parent.aircraft_code, parent.payload or {})
                 self._guard_preflight(parent, linked_arrival=arrival_confirmed(ticket.payload or {}))
         if changed is not None:
             changed.update(checked.changed)
@@ -1762,6 +1761,11 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             merged,
             values.get("aircraft_code", ticket.aircraft_code),
             ticket.id,
+            check_availability=awaiting_departure(ticket) and (
+                values.get("aircraft_code", ticket.aircraft_code) != ticket.aircraft_code
+                or aircraft_spans(merged) != aircraft_spans(ticket.payload or {})
+                or merged.get("date") != (ticket.payload or {}).get("date")
+            ),
         )
         await self._reject_busy_passengers(ticket_type, merged, None, ticket.id)
         if ticket_type.code == OPERATION_TYPE_CODE:
@@ -1840,6 +1844,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         arrival = arrival_confirmed(data)
         if ticket.type.code == OPERATION_TYPE_CODE:
             operation_id = ticket.id
+            if awaiting_departure(ticket):
+                await self.airworthiness.require_available(ticket.aircraft_code, data or {})
             linked_arrival = False
             if not arrival:
                 reports = await self.repository.children_of(ticket.id, "technical_report")
@@ -1850,6 +1856,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             operation_id = ticket.parent_id
             parent = await self.repository.get_internal(operation_id)
             if parent:
+                if awaiting_departure(parent):
+                    await self.airworthiness.require_available(parent.aircraft_code, parent.payload or {})
                 self._guard_preflight(parent, linked_arrival=arrival_confirmed(ticket.payload or {}))
             if not arrival:
                 arrival = bool(parent and arrival_confirmed(parent.payload))
@@ -1877,6 +1885,29 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         target = ticket_type.status_by_code(code)
         if target is None:
             raise TicketError("validation", "Ese estado no existe para este tipo.", "status_code")
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            if code == FLIGHT_BLOCKED:
+                raise TicketError("validation", "El estado de bloqueo se actualiza al verificar la disponibilidad.", "status_code")
+            if awaiting_departure(ticket) and code != "cancelled":
+                await self.airworthiness.require_available(ticket.aircraft_code, payload or ticket.payload or {})
+                if (payload or ticket.payload or {}).get("preflight_findings") and not clearance_granted(payload or ticket.payload or {}, ticket.decisions):
+                    raise TicketError("validation", "Vuelo bloqueado: falta el visto bueno de mantenimiento.", "status_code")
+        report_payload = payload if payload is not None else ticket.payload or {}
+        if ticket_type.code == "technical_report" and report_requires_airworthiness(
+            ticket, report_payload
+        ):
+            if code not in {"grounded", "cancelled", "solved"}:
+                raise TicketError(
+                    "validation",
+                    "La aeronave sigue detenida hasta confirmar su aeronavegabilidad.",
+                    "status_code",
+                )
+            if code == "solved" and not report_release_confirmed(ticket, report_payload):
+                raise TicketError(
+                    "validation",
+                    "Registra la verificación y una evaluación aeronavegable antes de resolver el reporte.",
+                    "status_code",
+                )
         allowed = ticket.status.next_codes
         # A correction may leave the drawn path. Closing a counted status still
         # runs the circuit: the permission does not skip signatures or the seal.
@@ -1891,26 +1922,14 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 verifier = ticket_type.step_by_code("verify")
                 if verifier is not None and not _may_record_step(verifier, self.principal):
                     raise TicketError("forbidden", "Administración verifica o rechaza los gastos.")
-                expense_payload = payload if payload is not None else ticket.payload
-                if target.counts_as_committed and (expense_payload or {}).get("payment_method") in {"mobile", "cash"} and not any(file.field_key == "payment_proof" for file in ticket.attachments):
-                    raise TicketError("validation", "Adjunta el comprobante de pago móvil o el recibido de efectivo antes de verificar.", "payment_proof")
-                if (
-                    target.counts_as_committed
-                    and expense_requires_receipt(payload if payload is not None else ticket.payload)
-                    and not ticket.attachments_count
-                ):
-                    raise TicketError(
-                        "validation",
-                        "Adjunta o vincula el comprobante antes de verificar el gasto.",
-                    )
             if ticket_type.code == OPERATION_TYPE_CODE and target.counts_as_committed:
                 flight_payload = payload if payload is not None else ticket.payload
                 if (flight_payload or {}).get("off_base") is True:
                     fuel_receipt_total(flight_payload, ticket.attachments)
-            await self._check_closing(ticket, ticket_type, target, hits, money)
-            if ticket_type.code == "technical_report" or (
-                ticket_type.code == OPERATION_TYPE_CODE and target.counts_as_committed
-            ):
+            await self._check_closing(ticket, ticket_type, target, hits, money, payload=payload)
+            if (
+                target.counts_as_committed and ticket_type.code in {"technical_report", OPERATION_TYPE_CODE}
+            ) or (ticket_type.code == "technical_report" and target.code == "no_findings"):
                 await self._require_flight_confirmation(ticket, payload)
         return target
 
@@ -1921,6 +1940,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         target: TicketTypeStatus,
         hits: list[dict[str, Any]],
         money: Money | None,
+        *,
+        payload: dict[str, Any] | None = None,
     ) -> None:
         """What must hold before a ticket reaches a final state that counts.
 
@@ -1965,6 +1986,9 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 "validation",
                 "Hay lecturas de comprobantes con datos de baja confianza sin validar.",
             )
+        if ticket_type.code == "expense":
+            expense = ticket.payload if payload is None else payload
+            self._require_expense_payment(ticket, expense or {})
         context = TicketContext(
             self, ticket, ticket_type, TicketEvent.STATUS_CHANGED, {"target_status": target}
         )
@@ -1973,9 +1997,31 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             if message:
                 raise TicketError("validation", message)
 
+    @staticmethod
+    def _require_expense_payment(ticket: Ticket, payload: dict[str, Any]) -> None:
+        """Expenses paid outside the company need the means and evidence of disbursement."""
+        requires_receipt = expense_requires_receipt(payload)
+        if requires_receipt and not ticket.attachments_count:
+            raise TicketError("validation", "Adjunta o vincula el comprobante antes de verificar el gasto.")
+        method = payload.get("payment_method")
+        has_payment_proof = any(file.field_key == "payment_proof" for file in ticket.attachments)
+        if not isinstance(method, str) or method not in {"mobile", "cash", "transfer", "other"}:
+            if payload.get("concept") != "towing" or method or has_payment_proof:
+                raise TicketError("validation", "Selecciona el medio de pago antes de verificar el gasto.", "payment_method")
+            return
+        if not has_payment_proof:
+            messages = {
+                "mobile": "Adjunta el comprobante de pago móvil antes de verificar el gasto.",
+                "cash": "Adjunta el recibido de efectivo antes de verificar el gasto.",
+                "transfer": "Adjunta el comprobante de transferencia antes de verificar el gasto.",
+                "other": "Adjunta el comprobante del pago antes de verificar el gasto.",
+            }
+            raise TicketError("validation", messages[method], "payment_proof")
+
     # ------------------------------------------------------------------ decisions
 
     async def decide(self, id, data) -> Ticket:  # noqa: A002
+        await self.airworthiness.lock()
         body = data.model_dump() if hasattr(data, "model_dump") else dict(data)
         ticket = await self._scoped(id, lock=True)
         ticket_type = ticket.type
@@ -2004,6 +2050,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         done = str(body["decision"]) == DecisionValue.DONE.value
         if ticket_type.code == OPERATION_TYPE_CODE and done:
             payload = ticket.payload or {}
+            if awaiting_departure(ticket) and step.code in {"planning", "requirements"}:
+                await self.airworthiness.require_available(ticket.aircraft_code, payload)
             findings = payload.get("preflight_findings") or []
             preflight = next((d for d in ticket.decisions if d.step_code == "preflight"), None)
             observation = findings_summary(payload)
@@ -2036,8 +2084,20 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 if not description or description == "pendiente del piloto" or description.startswith("sin novedad"):
                     raise TicketError("validation", "Describe la novedad que presentó la aeronave.", "description")
         if ticket_type.code == OPERATION_TYPE_CODE and step.code == "preflight_clearance" and not done:
-            if not str((ticket.payload or {}).get("preflight_maintenance_note") or "").strip():
+            payload = ticket.payload or {}
+            preflight = next((d for d in ticket.decisions if d.step_code == "preflight"), None)
+            if (
+                not payload.get("preflight_findings")
+                or not preflight
+                or preflight.decision != "done"
+                or preflight.observation != findings_summary(payload)
+            ):
+                raise TicketError("validation", "Espera el reporte de prevuelo de la tripulación.")
+            if not str(payload.get("preflight_maintenance_note") or "").strip():
                 raise TicketError("validation", "Registra la evaluación de mantenimiento.", "preflight_maintenance_note")
+            body = {**body, "observation": findings_summary(payload)}
+        if ticket_type.code == "technical_report" and step.code == "airworthiness":
+            body = {**body, "observation": airworthiness_observation(ticket.payload or {})}
         if done and ticket_type.code == "technical_report" and ticket.parent_id and step.code == "diagnosis":
             recorded = any(d.step_code == "report" and d.decision == "done" for d in ticket.decisions)
             if not recorded or (ticket.payload or {}).get("has_finding") is not True:
@@ -2046,9 +2106,6 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             reports = await self.repository.children_of(ticket.id, type_code="technical_report")
             if any((report.payload or {}).get("has_finding") is True and not report.status.is_final for report in reports):
                 raise TicketError("validation", "Resuelve el reporte de novedad antes de registrar mantenimiento.")
-        if done and ticket_type.code == "expense" and step.code == "verify" and (ticket.payload or {}).get("payment_method") in {"mobile", "cash"}:
-            if not any(file.field_key == "payment_proof" for file in ticket.attachments):
-                raise TicketError("validation", "Adjunta el comprobante de pago móvil o el recibido de efectivo antes de verificar.", "payment_proof")
         if done and ticket_type.code == OPERATION_TYPE_CODE:
             data = ticket.payload or {}
             if step.code in {"ground", "preflight"}:
@@ -2114,8 +2171,15 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             signature or None,
         )
         await self.repository.record_decision(ticket, step.name, previous, current)
+        if ticket_type.code == OPERATION_TYPE_CODE:
+            await self.airworthiness.sync_operation(ticket)
         await self._sync_progress_status(ticket, ticket_type)
         await self._advance_after_decision(ticket, ticket_type)
+        if ticket_type.code == "technical_report":
+            if ticket.status.code == "grounded":
+                await self.airworthiness.ground_report(ticket)
+            else:
+                await self.airworthiness.sync_tail(ticket.aircraft_code)
         await self._hooks(TicketEvent.DECISION, ticket, step_code=step.code, decision=str(body["decision"]))
         return ticket
 
@@ -2125,7 +2189,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         A type without rules is unchanged here. The generic first-decision
         advance still runs afterwards for a ticket that stayed in its initial status.
         """
-        if ticket.status.is_final:
+        if ticket.status.is_final or ticket.status.code == FLIGHT_BLOCKED:
             return
         code = status_for_rules(
             [
@@ -2143,6 +2207,16 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             [s.code for s in ticket_type.steps if s.required and not s.requires_signature],
             ticket.status.code,
         )
+        report_payload = ticket.payload or {}
+        if ticket_type.code == "technical_report" and report_requires_airworthiness(
+            ticket, report_payload
+        ):
+            if (
+                ticket.status.code == "grounded"
+                or code in {"grounded", "solved"}
+                or report_payload.get("airworthiness_condition") == "not_airworthy"
+            ):
+                code = "solved" if report_release_confirmed(ticket, report_payload) else "grounded"
         if ticket_type.code == "expense":
             verification = next((d for d in ticket.decisions if d.step_code == "verify"), None)
             if verification and verification.decision in (
@@ -2158,14 +2232,6 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if target is None:
             return
         if target.is_final and target.counts_as_committed:
-            if (
-                ticket_type.code == "expense"
-                and expense_requires_receipt(ticket.payload)
-                and not ticket.attachments_count
-            ):
-                raise TicketError(
-                    "validation", "Adjunta o vincula el comprobante antes de verificar el gasto."
-                )
             await self._check_closing(
                 ticket, ticket_type, target, ticket.rule_hits or [], _money_of(ticket)
             )

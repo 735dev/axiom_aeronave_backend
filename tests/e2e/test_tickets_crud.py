@@ -1,5 +1,7 @@
 import pytest
 
+from tests.e2e.attachments_support import record_payment
+from tests.e2e.closing_support import decide, record_preflight
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
     EXPENSE,
@@ -9,6 +11,7 @@ from tests.e2e.tickets_support import (
     get_ticket,
     make_expense,
     make_operation,
+    next_departure,
     patch,
     post_expense,
     ticket_url,
@@ -37,7 +40,7 @@ class TestCreateOperation:
                 "title": "x",
                 "created_by": "Otro",
                 "created_by_id": ZERO,
-                "payload": OPERATION,
+                "payload": {**OPERATION, "departure_time": next_departure()},
             },
         )
         assert r.status_code == 201
@@ -58,7 +61,12 @@ class TestCreateOperation:
         ],
     )
     async def test_server_owned_fields_are_not_settable(self, admin, forged):
-        body = {"type_code": "operation", "title": "forjado", "payload": OPERATION, **forged}
+        body = {
+            "type_code": "operation",
+            "title": "forjado",
+            "payload": {**OPERATION, "departure_time": next_departure()},
+            **forged,
+        }
         r = await admin.post(TICKETS, json=body)
         assert r.status_code in (201, 422)
         if r.status_code == 201:
@@ -68,7 +76,13 @@ class TestCreateOperation:
             assert data["authorization"] is None
 
     async def test_title_defaults_to_the_type_name(self, admin):
-        r = await admin.post(TICKETS, json={"type_code": "operation", "payload": OPERATION})
+        r = await admin.post(
+            TICKETS,
+            json={
+                "type_code": "operation",
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
+        )
         assert r.json()["title"] == "Operación aérea"
 
     async def test_aircraft_relation_is_derived(self, admin):
@@ -103,13 +117,22 @@ class TestCreateOperation:
         op = await make_operation(admin)
         r = await admin.post(
             TICKETS,
-            json={"type_code": "operation", "parent_id": op["id"], "payload": OPERATION},
+            json={
+                "type_code": "operation",
+                "parent_id": op["id"],
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         assert r.status_code == 422
 
     async def test_title_too_long_rejected(self, admin):
         r = await admin.post(
-            TICKETS, json={"type_code": "operation", "title": "x" * 500, "payload": OPERATION}
+            TICKETS,
+            json={
+                "type_code": "operation",
+                "title": "x" * 500,
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         assert r.status_code == 422
 
@@ -128,7 +151,7 @@ class TestCreateOperation:
             json={
                 "type_code": "operation",
                 "assigned_role_id": ground["id"],
-                "payload": OPERATION,
+                "payload": {**OPERATION, "departure_time": next_departure()},
             },
         )
         assert r.json()["assigned_role_id"] == ground["id"]
@@ -136,7 +159,11 @@ class TestCreateOperation:
     async def test_unknown_assigned_role_rejected(self, admin):
         r = await admin.post(
             TICKETS,
-            json={"type_code": "operation", "assigned_role_id": ZERO, "payload": OPERATION},
+            json={
+                "type_code": "operation",
+                "assigned_role_id": ZERO,
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         assert r.status_code == 422
 
@@ -144,7 +171,11 @@ class TestCreateOperation:
         me = (await admin.get(f"{API}/auth/me/")).json()["user"]
         r = await admin.post(
             TICKETS,
-            json={"type_code": "operation", "assigned_user_id": me["id"], "payload": OPERATION},
+            json={
+                "type_code": "operation",
+                "assigned_user_id": me["id"],
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         assert r.json()["assigned_user_id"] == me["id"]
         assert r.json()["assigned_user_name"] == me["full_name"]
@@ -152,14 +183,22 @@ class TestCreateOperation:
     async def test_unknown_assigned_user_rejected(self, admin):
         r = await admin.post(
             TICKETS,
-            json={"type_code": "operation", "assigned_user_id": ZERO, "payload": OPERATION},
+            json={
+                "type_code": "operation",
+                "assigned_user_id": ZERO,
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         assert r.status_code == 422
 
     async def test_due_date_is_kept(self, admin):
         r = await admin.post(
             TICKETS,
-            json={"type_code": "operation", "due_at": "2030-01-01T10:00:00Z", "payload": OPERATION},
+            json={
+                "type_code": "operation",
+                "due_at": "2030-01-01T10:00:00Z",
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         assert r.json()["due_at"].startswith("2030-01-01T10:00:00")
 
@@ -169,7 +208,7 @@ class TestCreateOperation:
             json={
                 "type_code": "operation",
                 "relations": [{"kind": "inventory", "code": "x"}],
-                "payload": OPERATION,
+                "payload": {**OPERATION, "departure_time": next_departure()},
             },
         )
         assert r.status_code == 422
@@ -180,7 +219,7 @@ class TestCreateOperation:
             json={
                 "type_code": "operation",
                 "relations": [{"kind": "airport", "code": "ZZZZ"}],
-                "payload": OPERATION,
+                "payload": {**OPERATION, "departure_time": next_departure()},
             },
         )
         assert r.status_code == 422
@@ -196,7 +235,7 @@ class TestPayloadValidation:
         r = await admin.post(TICKETS, json={"type_code": "operation", "payload": {}})
         assert r.status_code == 422
         errors = r.json()["errors"]
-        assert {"date", "origin", "destination"} <= errors.keys()
+        assert {"aircraft", "origin", "destination"} <= errors.keys()
 
     async def test_missing_required_names_the_labels(self, admin):
         r = await admin.post(TICKETS, json={"type_code": "operation", "payload": {}})
@@ -344,7 +383,11 @@ class TestRetrieveAndList:
         me = (await admin.get(f"{API}/auth/me/")).json()["user"]
         r = await admin.post(
             TICKETS,
-            json={"type_code": "operation", "assigned_user_id": me["id"], "payload": OPERATION},
+            json={
+                "type_code": "operation",
+                "assigned_user_id": me["id"],
+                "payload": {**OPERATION, "departure_time": next_departure()},
+            },
         )
         rows = (await admin.get(f"{TICKETS}?assigned_user_id={me['id']}&limit=100")).json()["data"]
         assert r.json()["id"] in {t["id"] for t in rows}
@@ -456,7 +499,7 @@ class TestRetrieveAndList:
             json={
                 "type_code": "operation",
                 "assigned_user_id": body["user"]["id"],
-                "payload": OPERATION,
+                "payload": {**OPERATION, "departure_time": next_departure()},
             },
         )
         mine = (await ground.get(f"{TICKETS}?mine=true&limit=100")).json()["data"]
@@ -472,7 +515,7 @@ class TestRetrieveAndList:
                 "type_code": "operation",
                 "assigned_role_id": pilot_role["id"],
                 "assigned_user_id": body["user"]["id"],
-                "payload": OPERATION,
+                "payload": {**OPERATION, "departure_time": next_departure()},
             },
         )
         mine = (await pilot.get(f"{TICKETS}?mine=true&limit=100")).json()["data"]
@@ -515,10 +558,11 @@ class TestUpdate:
         op = await make_operation(admin)
         assert (await patch(admin, op, payload={"hack": 1})).status_code == 422
 
-    async def test_aircraft_of_an_operation_cannot_change(self, admin):
+    async def test_aircraft_change_requires_management(self, admin, pilot):
         op = await make_operation(admin)
-        r = await patch(admin, op, payload={"aircraft": "YV2528"})
-        assert r.status_code == 422
+        r = await patch(pilot, op, payload={"aircraft": "YV2528"})
+        assert r.status_code in (403, 422)
+        assert (await get_ticket(admin, op))["aircraft_code"] == op["aircraft_code"]
 
     async def test_comment_appears_in_comments_and_history(self, admin):
         op = await make_operation(admin)
@@ -587,8 +631,9 @@ class TestUpdate:
 class TestStatusChanges:
     async def test_expense_can_be_verified(self, admin):
         exp = await make_expense(admin, await make_operation(admin))
-        r = await patch(admin, exp, status_code="verified")
-        assert r.status_code == 200
+        await record_payment(admin, exp, invoice=True)
+        r = await decide(admin, exp, "verify")
+        assert r.status_code == 201
         assert r.json()["status_is_final"] is True and r.json()["closed_at"] is not None
 
     async def test_unknown_status_rejected(self, admin):
@@ -612,7 +657,7 @@ class TestStatusChanges:
         assert change["changes"][0]["from"] == "Registrado"
         assert change["changes"][0]["to"] == "Rechazado"
 
-    async def test_restricted_transitions_are_enforced(self, admin):
+    async def test_restricted_transitions_are_enforced(self, admin, accounting):
         t = await admin.post(
             f"{API}/ticket-types/",
             json={
@@ -630,10 +675,10 @@ class TestStatusChanges:
         made = await admin.post(TICKETS, json={"type_code": "flujo_estricto", "payload": {}})
         assert made.status_code == 201, made.text
         ticket = made.json()
-        assert (await patch(admin, ticket, status_code="z")).status_code == 422
-        assert (await patch(admin, ticket, status_code="b")).status_code == 200
-        assert (await patch(admin, ticket, status_code="a")).status_code == 422
-        assert (await patch(admin, ticket, status_code="z")).status_code == 200
+        assert (await patch(accounting, ticket, status_code="z")).status_code == 422
+        assert (await patch(accounting, ticket, status_code="b")).status_code == 200
+        assert (await patch(accounting, ticket, status_code="a")).status_code == 422
+        assert (await patch(accounting, ticket, status_code="z")).status_code == 200
 
     async def test_failed_status_change_keeps_the_old_status(self, admin):
         exp = await make_expense(admin, await make_operation(admin))
@@ -705,7 +750,9 @@ class TestChildren:
     async def test_required_steps_block_the_close(self, admin):
         op = await make_operation(admin)
         report = (await children(admin, op, type_code="technical_report"))[0]
-        await patch(admin, report, status_code="no_findings")
+        await record_preflight(admin, op)
+        assert (await patch(admin, op, payload={"actual_arrival": "18:00"})).status_code == 200
+        assert (await patch(admin, report, status_code="no_findings")).status_code == 200
         r = await patch(admin, op, status_code="closed")
         assert r.status_code == 422 and "pasos" in r.json()["detail"].lower()
 

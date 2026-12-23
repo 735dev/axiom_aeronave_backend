@@ -2,10 +2,10 @@
 
 import pytest
 
-from tests.e2e.attachments_support import attach, upload
-from tests.e2e.closing_support import decide, technical_reports
+from tests.e2e.attachments_support import attach, upload, record_payment
+from tests.e2e.closing_support import decide, read_receipt, technical_reports
 from tests.e2e.conftest import API, activate, create_user, role_id
-from tests.e2e.tickets_support import make_expense, make_operation, patch
+from tests.e2e.tickets_support import make_expense, make_operation, patch, ticket_url
 
 
 async def test_inac_can_be_archived_before_enabling_the_flag(general):
@@ -121,7 +121,7 @@ async def test_ground_fuel_and_preflight_approval_then_postflight_report(
     assert (await decide(maintenance, report, "diagnosis")).status_code == 201
 
 
-@pytest.mark.parametrize("payment_method", ["mobile", "cash"])
+@pytest.mark.parametrize("payment_method", ["mobile", "cash", "transfer", "other"])
 async def test_payment_receipt_required(pilot, logged, payment_method):
     administration, _ = await logged("admin@transvalor.com")
     op = await make_operation(pilot)
@@ -133,6 +133,59 @@ async def test_payment_receipt_required(pilot, logged, payment_method):
     await attach(administration, expense, "pago.pdf", field_key="payment_proof")
     verified = await decide(administration, expense, "verify")
     assert verified.status_code == 201, verified.text
+
+
+@pytest.mark.parametrize("method", [None, ""])
+async def test_payment_method_required_only_when_verifying(pilot, logged, method):
+    administration, _ = await logged("admin@transvalor.com")
+    op = await make_operation(pilot)
+    expense = await make_expense(administration, op, **({"payment_method": method} if method is not None else {}))
+    await attach(administration, expense, "factura.pdf", field_key="support")
+    for result in (
+        await decide(administration, expense, "verify"),
+        await patch(administration, expense, status_code="verified"),
+    ):
+        assert result.status_code == 422 and "medio de pago" in result.json()["detail"]
+    await attach(administration, expense, "recibido.png", field_key="payment_proof")
+    result = await patch(administration, expense, payload={"payment_method": "cash"}, status_code="verified")
+    assert result.status_code == 200 and result.json()["status_code"] == "verified", result.text
+    proof = next(file for file in result.json()["files"] if file["document_type"] == "pago_gasto")
+    assert proof.get("extraction") is None
+
+
+async def test_internal_towing_and_rejection_do_not_require_payment(pilot, logged):
+    administration, _ = await logged("admin@transvalor.com")
+    op = await make_operation(pilot)
+    towing = await make_expense(administration, op, concept="towing")
+    result = await decide(administration, towing, "verify")
+    assert result.status_code == 201 and result.json()["status_code"] == "verified", result.text
+    expense = await make_expense(administration, op)
+    result = await decide(administration, expense, "verify", "rejected")
+    assert result.status_code == 201 and result.json()["status_code"] == "rejected", result.text
+
+
+async def test_authorization_and_invoice_review_precede_payment(pilot, logged, director):
+    administration, _ = await logged("admin@transvalor.com")
+    op = await make_operation(pilot)
+    expense = await make_expense(administration, op, amount=800)
+    receipt = await read_receipt(administration, expense)
+    response = await decide(administration, expense, "verify")
+    assert response.status_code == 422 and "autorizaci" in response.json()["detail"]
+    assert (await director.post(ticket_url(expense, "authorize/"), json={})).status_code == 200
+    response = await decide(administration, expense, "verify")
+    assert response.status_code == 422 and "lectura" in response.json()["detail"]
+    pinned = {"amount": 800, "currency": "USD", "expense_date": expense["accounting_date"], "concept": "fuel"}
+    fields = [{"key": field["key"], "value": pinned.get(field["key"], field["value"])} for field in receipt["extraction"]["fields"]]
+    validated = await administration.post(
+        ticket_url(expense, f"attachments/{receipt['id']}/validate/"),
+        json={"fields": fields, "confirmed": [field["key"] for field in fields]},
+    )
+    assert validated.status_code == 200, validated.text
+    response = await decide(administration, expense, "verify")
+    assert response.status_code == 422 and "medio de pago" in response.json()["detail"]
+    await record_payment(administration, expense)
+    response = await decide(administration, expense, "verify")
+    assert response.status_code == 201 and response.json()["status_code"] == "verified", response.text
 
 
 async def test_return_and_alternates_survive_pilot_route_edits(pilot):

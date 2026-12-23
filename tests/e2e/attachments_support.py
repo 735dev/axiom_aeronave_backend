@@ -146,6 +146,15 @@ async def attach(api: Api, ticket: dict | str, name: str = "recibo.png", **kw) -
     return r.json()
 
 
+async def record_payment(api: Api, ticket: dict | str, *, invoice: bool = False) -> None:
+    """Record actual test evidence as Administración before asking to verify an expense."""
+    if invoice:
+        await attach(api, ticket, "factura.pdf", field_key="support")
+    result = await api.patch(ticket_url(ticket), json={"payload": {"payment_method": "transfer"}})
+    assert result.status_code == 200, result.text
+    await attach(api, ticket, "transferencia.pdf", field_key="payment_proof")
+
+
 async def files_of(api: Api, ticket: dict | str) -> list[dict]:
     r = await api.get(files_url(ticket))
     assert r.status_code == 200, r.text

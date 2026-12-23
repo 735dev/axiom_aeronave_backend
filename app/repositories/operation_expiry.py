@@ -35,6 +35,7 @@ class OperationExpiryRepository:
     async def expire_before(self, today: date) -> list[str]:
         """Codes of the operations it moved. Does not commit."""
         planned = await self._status(OPERATION_PLANNED)
+        blocked = await self._status("flight_blocked")
         expired = await self._status(OPERATION_EXPIRED)
         if planned is None or expired is None:
             return []
@@ -42,7 +43,9 @@ class OperationExpiryRepository:
         query = (
             select(Ticket)
             .where(
-                Ticket.status_id == planned.id,
+                Ticket.status_id.in_(
+                    [planned.id, blocked.id] if blocked is not None else [planned.id]
+                ),
                 when.op("~")(ISO_DAY),
                 when < today.isoformat(),
             )
@@ -52,6 +55,7 @@ class OperationExpiryRepository:
         tickets = list((await self.session.execute(query)).scalars().all())
         audit = AuditEventRepository(self.session)
         for ticket in tickets:
+            before = ticket.status.name
             ticket.status_id = expired.id
             await audit.append(
                 AuditEntry(
@@ -61,13 +65,13 @@ class OperationExpiryRepository:
                     entity_label=ticket.code,
                     summary=(
                         f"{ticket.code} expiró: su fecha ({ticket.payload.get('date')}) pasó "
-                        f"sin iniciarse. {planned.name} → {expired.name}"
+                        f"sin iniciarse. {before} → {expired.name}"
                     ),
                     changes=[
                         {
                             "field": "status_code",
                             "label": "Estado",
-                            "from": planned.name,
+                            "from": before,
                             "to": expired.name,
                         }
                     ],

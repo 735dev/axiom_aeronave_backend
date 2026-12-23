@@ -115,12 +115,16 @@ class TicketRepository(AuditedRepository[Ticket]):
         )
         return list((await self.session.execute(query)).scalars().all())
 
-    async def children_of(self, parent_id: Any, type_code: str | None = None) -> list[Ticket]:
+    async def children_of(
+        self, parent_id: Any, type_code: str | None = None, *, lock: bool = False
+    ) -> list[Ticket]:
         query = select(Ticket).where(Ticket.parent_id == parent_id)
         if type_code:
             query = query.join(TicketType, TicketType.id == Ticket.type_id).where(
                 TicketType.code == type_code
             )
+        if lock:
+            query = query.with_for_update(of=Ticket)
         return list((await self.session.execute(query.order_by(Ticket.code))).scalars().all())
 
     async def manifest_has_pending_confirmation(self, ticket_id: Any) -> bool:

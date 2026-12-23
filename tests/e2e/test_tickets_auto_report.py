@@ -1,4 +1,4 @@
-from tests.e2e.closing_support import sign
+from tests.e2e.closing_support import close_operation, record_preflight, sign
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
     children,
@@ -9,7 +9,7 @@ from tests.e2e.tickets_support import (
     ticket_url,
 )
 
-STEPS = ["planning", "requirements", "ground", "technical", "administration"]
+STEPS = ["requirements", "ground", "technical", "administration"]
 
 
 async def report_of(api, op):
@@ -18,7 +18,16 @@ async def report_of(api, op):
     return reports[0]
 
 
+async def confirm_flight(api, op):
+    await record_preflight(api, op)
+    confirmed = await patch(
+        api, op, payload={"actual_arrival": "18:00", "fbo_name": "caracas_flight_service"}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+
 async def decide_all(api, op):
+    await confirm_flight(api, op)
     for step in STEPS:
         r = await api.post(
             ticket_url(op, "decisions/"), json={"step_code": step, "decision": "done"}
@@ -87,9 +96,9 @@ class TestAutomaticTechnicalReport:
         assert r.status_code == 200 and r.json()["payload"]["description"] == "Fuga"
 
     async def test_it_blocks_closing_the_operation(self, admin):
-        op = await make_operation(admin)
+        op = await make_operation(admin, fbo_processed=True)
         await decide_all(admin, op)
-        r = await patch(admin, op, status_code="closed")
+        r = await close_operation(admin, op)
         assert r.status_code == 422
         assert (await report_of(admin, op))["code"] in r.json()["detail"]
 
@@ -98,28 +107,35 @@ class TestAutomaticTechnicalReport:
         assert (await patch(admin, op, status_code="cancelled")).status_code == 200
 
     async def test_no_findings_resolves_it_and_lets_the_operation_close(self, admin):
-        op = await make_operation(admin)
+        op = await make_operation(admin, fbo_processed=True)
         report = await report_of(admin, op)
+        await confirm_flight(admin, op)
         r = await patch(admin, report, status_code="no_findings")
         assert r.status_code == 200 and r.json()["status_is_final"] is True
         await decide_all(admin, op)
-        closed = await patch(admin, op, status_code="closed")
+        closed = await close_operation(admin, op)
         assert closed.status_code == 200, closed.text
         assert closed.json()["closed_at"] is not None
 
     async def test_a_resolved_report_is_locked(self, admin):
-        report = await report_of(admin, await make_operation(admin))
-        await patch(admin, report, status_code="no_findings")
+        op = await make_operation(admin)
+        report = await report_of(admin, op)
+        await confirm_flight(admin, op)
+        assert (await patch(admin, report, status_code="no_findings")).status_code == 200
         assert (await patch(admin, report, title="tarde")).status_code == 409
 
     async def test_missing_steps_still_block_the_close(self, admin):
         op = await make_operation(admin)
-        await patch(admin, await report_of(admin, op), status_code="no_findings")
-        r = await patch(admin, op, status_code="closed")
+        await confirm_flight(admin, op)
+        assert (
+            await patch(admin, await report_of(admin, op), status_code="no_findings")
+        ).status_code == 200
+        r = await close_operation(admin, op)
         assert r.status_code == 422 and "pasos" in r.json()["detail"].lower()
 
     async def test_the_report_that_found_something_can_be_solved_too(self, admin):
-        op = await make_operation(admin)
+        op = await make_operation(admin, fbo_processed=True)
+        await confirm_flight(admin, op)
         report = await report_of(admin, op)
         # A report with no finding closes as soon as the crew step is recorded.
         marked = await patch(admin, report, payload={"has_finding": True, "description": "Fuga"})
@@ -127,6 +143,9 @@ class TestAutomaticTechnicalReport:
         await patch(admin, report, status_code="in_review")
         refused = await patch(admin, report, status_code="solved")
         assert refused.status_code == 422 and "pasos" in refused.json()["detail"].lower()
+        assert (
+            await patch(admin, report, payload={"airworthiness_condition": "airworthy"})
+        ).status_code == 200
         for step in (
             "report",
             "diagnosis",
@@ -143,13 +162,13 @@ class TestAutomaticTechnicalReport:
         solved = await get_ticket(admin, report)
         assert solved["status_code"] == "solved" and solved["status_is_final"] is True
         await decide_all(admin, op)
-        assert (await patch(admin, op, status_code="closed")).status_code == 200
+        assert (await close_operation(admin, op)).status_code == 200
 
     async def test_closing_reports_its_own_audit_entry(self, admin):
-        op = await make_operation(admin)
+        op = await make_operation(admin, fbo_processed=True)
         await decide_all(admin, op)
         await patch(admin, await report_of(admin, op), status_code="no_findings")
-        await patch(admin, op, status_code="closed")
+        await close_operation(admin, op)
         events = await history(admin, op)
         assert any(e["action"] == "status_change" for e in events)
         assert (await get_ticket(admin, op))["status_code"] == "closed"

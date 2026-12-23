@@ -96,9 +96,11 @@ class TestPeople:
         assert listed.status_code == 200
         assert any(row["id"] == created.json()["id"] for row in listed.json()["data"])
 
-    async def test_a_manifest_without_a_client_stays_on_the_operation(self, ops):
-        op = await make_operation(ops)
-        saved = (await put(ops, op, [person("Sin cliente")])).json()
+    async def test_a_manifest_without_a_client_stays_on_the_operation(self, general):
+        op = await make_operation(general)
+        result = await put(general, op, [person("Sin cliente")])
+        assert result.status_code == 200, result.text
+        saved = result.json()
         assert saved[0]["person_id"] is None
 
     async def test_typing_a_person_on_a_client_operation_fills_the_directory(self, ops, general):
@@ -106,7 +108,9 @@ class TestPeople:
         op = await make_operation(ops)
         assert (await patch(general, op, client_id=client["id"])).status_code == 200
         number = f"V{uuid.uuid4().int % 10**8:08d}"
-        saved = (await put(ops, op, [person("María Directorio", number, birth_date=BORN)])).json()
+        result = await put(general, op, [person("María Directorio", number, birth_date=BORN)])
+        assert result.status_code == 200, result.text
+        saved = result.json()
         assert saved[0]["person_id"]
         listed = await ops.get(f"{API}/persons/", params={"client_id": client["id"]})
         assert any(row["document"] == number for row in listed.json()["data"])
@@ -126,8 +130,9 @@ class TestPeople:
         )
         assert created.status_code == 201, created.text
         op = await make_operation(ops)
-        assert (await patch(ops, op, client_id=client["id"])).status_code == 200
-        assert (await pilot.get(f"{API}/persons/")).status_code == 403
+        assert (await patch(pilot, op, client_id=client["id"])).status_code == 403
+        assert (await patch(general, op, client_id=client["id"])).status_code == 200
+        assert (await pilot.get(f"{API}/persons/")).status_code == 200
         listed = await pilot.get(ticket_url(op, "client-people/"))
         assert listed.status_code == 200, listed.text
         assert [row["document"] for row in listed.json()] == [number]
@@ -135,20 +140,22 @@ class TestPeople:
         assert (await pilot.get(ticket_url(other, "client-people/"))).json() == []
 
     async def test_a_foreign_person_needs_a_passport_and_an_international_flight_needs_expiry(
-        self, ops
+        self, general
     ):
-        domestic = await make_operation(ops)
-        foreign = person("Hans", "", is_foreign=True, document="")
-        assert (await put(ops, domestic, [foreign])).status_code == 422
+        domestic = await make_operation(general)
+        foreign = person("Hans", "", is_foreign=True, document="", nationality="DE")
+        assert (await put(general, domestic, [foreign])).status_code == 422
         foreign["passport_number"] = f"P{tag()}"
-        assert (await put(ops, domestic, [foreign])).status_code == 200
+        assert (await put(general, domestic, [foreign])).status_code == 422
+        foreign["passport_expires_on"] = "2099-12-31"
+        assert (await put(general, domestic, [foreign])).status_code == 200
 
-        abroad = await make_operation(ops, destination="MDPC")
+        abroad = await make_operation(general, destination="MDPC")
         national = person("Nacional", f"V{uuid.uuid4().int % 10**8:08d}")
-        assert (await put(ops, abroad, [national])).status_code == 422
+        assert (await put(general, abroad, [national])).status_code == 422
         national["passport_number"] = f"P{tag()}"
-        assert (await put(ops, abroad, [national])).status_code == 422
+        assert (await put(general, abroad, [national])).status_code == 422
         national["passport_expires_on"] = "2031-06-01"
-        saved = await put(ops, abroad, [national])
+        saved = await put(general, abroad, [national])
         assert saved.status_code == 200, saved.text
         assert saved.json()[0]["passport_expires_on"] == "2031-06-01"

@@ -5,6 +5,7 @@ from tests.e2e.closing_support import (
     close_operation,
     closing,
     decide,
+    record_preflight,
     sign_step,
     technical_reports,
 )
@@ -150,6 +151,12 @@ class TestAvsecRole:
         assert (await decide(maintenance, report, "return")).status_code == 403
         # Operaciones ya no registra el paso de otro rol. El superusuario sí.
         assert (await decide(ops, report, "movement")).status_code == 403
+        await record_preflight(admin, op)
+        assert (await patch(admin, op, payload={"actual_arrival": "18:00"})).status_code == 200
+        assert (
+            await patch(admin, report, payload={"has_finding": True, "description": "Fuga"})
+        ).status_code == 200
+        assert (await decide(admin, report, "report")).status_code == 201
         assert (await decide(admin, report, "diagnosis")).status_code == 201
 
     async def test_it_signs_only_its_own_signature(self, avsec, ops, general):
@@ -166,7 +173,9 @@ class TestOperationsNoLongerSigns:
         owners = {s["code"]: s["role_name"] for s in operation["steps"]}
         assert owners["planning"] == "Piloto"
         assert "Piloto" not in {
-            s["role_name"] for s in operation["steps"] if s["requires_signature"] and s["code"] != "sign_captain"
+            s["role_name"]
+            for s in operation["steps"]
+            if s["requires_signature"] and s["code"] != "sign_captain"
         }
         assert "Gerencia de Operaciones" not in {
             s["role_name"] for s in operation["steps"] if s["requires_signature"]

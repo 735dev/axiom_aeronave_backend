@@ -90,4 +90,45 @@ async def seed_ticket_types(session: AsyncSession) -> int:
     return created
 
 
-SEED_HOOKS: list[SeedHook] = [seed_ticket_types]
+async def seed_airworthiness(session: AsyncSession) -> int:
+    """Install the system workflow states on existing ticket types as well as fresh ones."""
+    from app.models.ticket import TicketTypeStatus
+    from app.repositories.airworthiness import AirworthinessRepository
+    from app.repositories.ticket_type import TicketTypeRepository
+    from app.services.airworthiness import AirworthinessService
+    from app.utils.seed_loader import load_seeds
+    from app.utils.type_schema import normalize_statuses
+
+    wanted = {
+        "operation": "flight_blocked",
+        "expense": "cancelled",
+        "technical_report": "cancelled",
+        "inac_permit": "cancelled",
+    }
+    types = TicketTypeRepository(session)
+    created = 0
+    for seed in load_seeds().ticket_types:
+        code = wanted.get(seed["code"])
+        if not code:
+            continue
+        ticket_type = await types.get_by_code(seed["code"])
+        if ticket_type and ticket_type.status_by_code(code) is None:
+            status = next(
+                item for item in normalize_statuses(seed["statuses"]) if item["code"] == code
+            )
+            ticket_type.statuses.append(TicketTypeStatus(**status))
+            created += 1
+    await session.flush()
+    availability = AirworthinessService(AirworthinessRepository(session))
+    await availability.lock()
+    for ticket in await availability.repository.cancelled_operations_with_open_children():
+        await availability.cancel_children(ticket)
+        created += 1
+    created += await availability.repository.remove_cancelled_flight_events()
+    for report in await availability.repository.grounded_reports():
+        await availability.ground_report(report)
+    await availability.sync_all()
+    return created
+
+
+SEED_HOOKS: list[SeedHook] = [seed_ticket_types, seed_airworthiness]

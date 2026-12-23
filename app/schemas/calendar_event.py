@@ -66,6 +66,9 @@ class CalendarEventRead(BaseModel):
     remind_minutes: int | None = None
     notes: str | None = None
     ticket_id: UUID | None = None
+    ticket_status_code: str | None = None
+    ticket_status_name: str | None = None
+    ticket_status_color: str | None = None
     aircraft_code: str | None = None
     blocks_aircraft: bool = False
     created_by_name: str

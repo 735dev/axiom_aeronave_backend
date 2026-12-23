@@ -7,6 +7,7 @@ import pytest
 from tests.e2e.tickets_support import (
     FUTURE_DAY,
     TICKETS,
+    get_ticket,
     make_expense,
     make_operation,
     post_expense,
@@ -52,6 +53,7 @@ class TestTicketCodes:
         op = await make_operation(admin)
         r = await admin.post(
             TICKETS,
+            get_ticket,
             json={
                 "type_code": "expense",
                 "parent_id": op["id"],
@@ -73,7 +75,7 @@ class TestOperationCodes:
     async def test_format_is_registration_sequence_year(self, admin):
         op = await make_operation(admin)
         match = OP_CODE.match(op["code"])
-        assert match and match.group(1) == "YV2323" and match.group(3) == "26"
+        assert match and match.group(1) == "YV2323" and match.group(3) == FUTURE_DAY[2:4]
 
     async def test_sequence_is_per_aircraft(self, admin):
         a1 = await make_operation(admin, aircraft="YV2528")
@@ -132,14 +134,15 @@ class TestOperationCodes:
         assert a["control_number"].startswith("TVOA N°")
         assert int(b["control_number"][7:11]) == int(a["control_number"][7:11]) + 1
 
-    async def test_control_number_is_stored_in_the_payload(self, admin):
+    async def test_control_number_is_stored_on_the_ticket(self, admin):
         op = await make_operation(admin)
-        assert op["payload"]["control_number"] == op["control_number"]
+        assert (await get_ticket(admin, op))["control_number"] == op["control_number"]
 
     async def test_control_number_cannot_be_forced_through_the_payload(self, admin):
         op = await make_operation(admin)
         r = await admin.post(
             TICKETS,
+            get_ticket,
             json={
                 "type_code": "operation",
                 "payload": {

@@ -8,7 +8,7 @@ class TestModules:
         r = await pilot.get(f"{API}/modules/")
         assert r.status_code == 200
         body = r.json()
-        assert isinstance(body, list) and len(body) == 13
+        assert isinstance(body, list) and len(body) == 14
         assert {"id", "code", "name", "show_in_menu", "sort_order", "permissions_count"} <= body[
             0
         ].keys()
@@ -74,10 +74,7 @@ class TestPermissionCatalogClosed:
         r = await admin.get(f"{API}/permissions/")
         assert r.status_code == 200
         codes = {p["code"] for p in r.json()}
-        extra = codes - FULL_CATALOG
-        assert FULL_CATALOG <= codes
-        # only types created by other tests may add derived permissions
-        assert all(c.endswith((".sin_archivos", ".legacy_aircraft_text")) for c in extra)
+        assert codes == FULL_CATALOG
 
     async def test_entry_shape(self, admin):
         entry = (await admin.get(f"{API}/permissions/")).json()[0]

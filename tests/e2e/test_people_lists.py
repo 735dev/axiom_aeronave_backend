@@ -63,12 +63,13 @@ class TestCaptain:
 
 
 class TestFboAndFuelSupplier:
-    async def test_the_catalogs_start_empty_so_nothing_is_accepted(self, admin):
+    async def test_the_seeded_catalogs_refuse_unknown_values(self, admin):
         for catalog, key in (("fbos", "fbo_name"), ("fuel_suppliers", "fuel_supplier")):
             items = (await admin.get(f"{ITEMS}?catalog={catalog}&limit=100")).json()
-            assert items["total"] == 0
+            assert items["total"] > 0
             r = await create(admin, **{key: "Cualquiera"})
             assert r.status_code == 422, (key, r.text)
+            assert key in r.json()["errors"], r.text
 
     async def test_an_item_loaded_by_the_administrator_is_accepted(self, admin):
         for catalog, key, name in (

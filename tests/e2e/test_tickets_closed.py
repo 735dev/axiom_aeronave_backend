@@ -1,5 +1,7 @@
 import pytest
 
+from tests.e2e.attachments_support import record_payment
+from tests.e2e.closing_support import decide
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
     children,
@@ -16,16 +18,16 @@ from tests.e2e.tickets_support import (
 async def closed_expense(api, **payload):
     op = await make_operation(api)
     exp = await make_expense(api, op, **payload)
-    res = await patch(api, exp, status_code="verified")
-    assert res.status_code == 200, res.text
+    await record_payment(api, exp, invoice=True)
+    res = await decide(api, exp, "verify")
+    assert res.status_code == 201, res.text
     return op, exp
 
 
 class TestClosedTicketsAreImmutable:
-    async def test_the_close_answers_200(self, admin):
-        op = await make_operation(admin)
-        exp = await make_expense(admin, op)
-        assert (await patch(admin, exp, status_code="verified")).status_code == 200
+    async def test_verification_closes_the_expense(self, admin):
+        _, exp = await closed_expense(admin)
+        assert (await get_ticket(admin, exp))["status_code"] == "verified"
 
     async def test_patch_is_409(self, admin):
         _, exp = await closed_expense(admin)
@@ -111,13 +113,13 @@ class TestClosedTicketsAreImmutable:
         events = (await admin.get(f"{API}/audit/?action=denied&entity=ticket&limit=100")).json()
         assert any(e["entity_id"] == exp["id"] for e in events["data"])
 
-    async def test_not_even_decide_any_can_edit(self, ops):
-        _, exp = await closed_expense(ops)
-        assert (await patch(ops, exp, title="cambio")).status_code == 409
+    async def test_not_even_decide_any_can_edit(self, admin, general):
+        _, exp = await closed_expense(admin)
+        assert (await patch(general, exp, title="cambio")).status_code == 409
 
     async def test_pilot_gets_409_too(self, pilot, admin):
         _, exp = await closed_expense(admin)
-        assert (await patch(pilot, exp, title="cambio")).status_code == 409
+        assert (await patch(pilot, exp, comment="cambio")).status_code == 409
 
     async def test_a_final_state_that_does_not_count_is_also_locked(self, admin):
         op = await make_operation(admin)
@@ -133,7 +135,8 @@ class TestClosedTicketsAreImmutable:
         op = await make_operation(admin)
         closed = await make_expense(admin, op)
         sibling = await make_expense(admin, op)
-        await patch(admin, closed, status_code="verified")
+        await record_payment(admin, closed, invoice=True)
+        assert (await decide(admin, closed, "verify")).status_code == 201
         assert (await patch(admin, sibling, title="ok")).status_code == 200
 
     async def test_a_closed_ticket_can_still_be_read(self, admin):

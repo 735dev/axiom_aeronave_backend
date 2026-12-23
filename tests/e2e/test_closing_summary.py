@@ -1,6 +1,6 @@
 """GET /tickets/{id}/closing/: the consolidated summary an operation is closed from."""
 
-from tests.e2e.attachments_support import attach, files_of
+from tests.e2e.attachments_support import attach, files_of, record_payment
 from tests.e2e.closing_support import (
     closing,
     closing_url,
@@ -182,6 +182,7 @@ class TestExpensesAndTotals:
         a = await make_expense(pilot, op, amount=100)
         b = await make_expense(pilot, op, amount=30)
         await attach(accounting, a, "factura.pdf")
+        await record_payment(accounting, a)
         assert (await decide(accounting, a, "verify")).status_code == 201
         body = await closing(ops, op)
         assert body["confirmed"]["base"] == a["money"]["amount_base"]
@@ -290,6 +291,7 @@ class TestBlockers:
     async def test_only_the_signature_left_means_ready(self, ops, pilot, general, accounting):
         op = await ready_operation(ops)
         expense = await with_support(pilot, op)
+        await record_payment(accounting, expense)
         assert (await decide(accounting, expense, "verify")).status_code == 201
         body = await closing(general, op)
         assert [b["step_code"] for b in body["blockers"]] == list(SIGNING_STEPS)

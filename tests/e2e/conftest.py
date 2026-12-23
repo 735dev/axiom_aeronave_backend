@@ -109,16 +109,25 @@ def _run(*args: str) -> None:
         raise RuntimeError(f"{' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def database() -> None:
     asyncio.run(_reset_schema())
     _run("-m", "alembic", "upgrade", "head")
     _run("-m", "app.scripts.init")
     if APP_DB_URL != TEST_DB_URL:
         asyncio.run(_grant_runtime_role())
+    # Each file starts from the same fleet, schedule and permission catalog. Tests may
+    # share records within a scenario file, never with an unrelated workflow.
+    from app.integrations.blackbox.factory import fake_blackbox
+    from app.utils.rate_limit import close_rate_limit_store
+    from tests.e2e.tickets_support import reset_departures
+
+    fake_blackbox.cache_clear()
+    asyncio.run(close_rate_limit_store())
+    reset_departures()
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def app(database):
     from app.main import app as application
 
@@ -176,7 +185,7 @@ def anon(app) -> Api:
     return Api(app)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def make_api(app):
     def factory(token: str | None = None, ip: str | None = None) -> Api:
         return Api(app, ip, token)
@@ -234,6 +243,11 @@ PERMISSION_CODES = {
     "catalogs.view",
     "catalogs.manage",
     "catalogs.airports.manage",
+    "catalogs.aircrafts.manage",
+    "calendar.view",
+    "calendar.manage",
+    "invoices.view",
+    "invoices.manage",
     "analytics.view",
     "reconciliation.close",
     "audit.view",

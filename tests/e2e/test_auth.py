@@ -40,6 +40,16 @@ class TestLogin:
                 "tickets.sign",
                 "notifications.view",
                 "operations.crew",
+                "catalogs.view",
+                "analytics.view",
+                "clients.view",
+                "persons.view",
+                "persons.manage",
+                "passengers.view",
+                "invoices.view",
+                "calendar.view",
+                "calendar.manage",
+                "catalogs.airports.manage",
             ]
         )
 

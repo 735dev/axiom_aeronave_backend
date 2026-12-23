@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config.database import get_db
 from app.config.settings import get_settings
 from app.integrations.receipt_reader import ReceiptReadingService, build_reader
+from app.repositories.airworthiness import AirworthinessRepository
+from app.services.airworthiness import AirworthinessService
 from app.repositories.attachment import AttachmentRepository
 from app.repositories.audit_trail import AuditEventRepository
 from app.repositories.business_rule import BusinessRuleRepository
@@ -99,6 +101,9 @@ def get_catalog_service(request: Request, db: AsyncSession = Depends(get_db)) ->
         request=request,
         notifications=NotificationRepository(db),
         roles=RoleRepository(db),
+        airworthiness=AirworthinessService(
+            AirworthinessRepository(db), get_notification_service(request, db)
+        ),
     )
 
 
@@ -147,6 +152,9 @@ def get_ticket_service(request: Request, db: AsyncSession = Depends(get_db)) -> 
         TicketRepository(db),
         request=request,
         clients=ClientRepository(db),
+        airworthiness=AirworthinessService(
+            AirworthinessRepository(db), get_notification_service(request, db)
+        ),
         **_ticket_collaborators(db),
     )
 
@@ -232,4 +240,7 @@ def get_calendar_service(request: Request, db: AsyncSession = Depends(get_db)) -
         CalendarEventRepository(db),
         get_notification_service(request, db),
         request=request,
+        airworthiness=AirworthinessService(
+            AirworthinessRepository(db), get_notification_service(request, db)
+        ),
     )

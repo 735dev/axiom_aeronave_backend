@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, timedelta
 
+from tests.e2e.attachments_support import attach
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import TICKETS, make_operation
+from tests.e2e.tickets_support import TICKETS, make_operation, patch
 
 ITEMS = f"{API}/catalog-items/"
+SALA_DAY = date.today() + timedelta(days=60)
 
 
 def _operation(**payload):
     body = {
-        "date": "2026-12-20",
+        "date": SALA_DAY.isoformat(),
         "origin": "SVMI",
         "destination": "PZO",
         "aircraft": "YV2323",
@@ -23,9 +26,11 @@ def _operation(**payload):
 
 
 class TestManifest:
-    async def test_operations_sees_the_name_and_general_management_does_not(self, ops, general):
-        op = await make_operation(ops, title="Manifiesto")
-        saved = await ops.request(
+    async def test_general_management_and_pilot_read_manifest_while_ground_cannot(
+        self, ops, general, ground
+    ):
+        op = await make_operation(general, title="Manifiesto")
+        saved = await general.request(
             "PUT",
             f"{TICKETS}{op['id']}/passengers/",
             json={
@@ -40,13 +45,14 @@ class TestManifest:
             },
         )
         assert saved.status_code == 200, saved.text
-        hidden = await general.get(f"{TICKETS}{op['id']}/passengers/")
+        assert (await ops.get(f"{TICKETS}{op['id']}/passengers/")).status_code == 200
+        hidden = await ground.get(f"{TICKETS}{op['id']}/passengers/")
         assert hidden.status_code == 403
         assert "manifiesto" in hidden.text.lower() or "personal" in hidden.text.lower()
 
-    async def test_the_pilot_and_administration_see_it(self, ops, pilot, accounting):
-        op = await make_operation(ops, title="Manifiesto tripulación")
-        await ops.request(
+    async def test_the_pilot_and_administration_see_it(self, general, pilot, accounting):
+        op = await make_operation(general, title="Manifiesto tripulación")
+        saved = await general.request(
             "PUT",
             f"{TICKETS}{op['id']}/passengers/",
             json={
@@ -60,6 +66,7 @@ class TestManifest:
                 ]
             },
         )
+        assert saved.status_code == 200, saved.text
         assert (await pilot.get(f"{TICKETS}{op['id']}/passengers/")).status_code == 200
         assert (await accounting.get(f"{TICKETS}{op['id']}/passengers/")).status_code == 200
 
@@ -75,13 +82,21 @@ class TestReservation:
         assert other.status_code == 201, other.text
 
     async def test_round_trip_allows_another_flight_after_its_return(self, general):
-        day = "2027-08-16"
+        day = (SALA_DAY + timedelta(days=4)).isoformat()
         first = await general.post(
             TICKETS,
-            json=_operation(date=day, departure_time="09:00", destination_date=day,
-                            destination_time="09:30", service_condition=["round_trip"],
-                            return_date=day, return_time="16:00", return_arrival_date=day,
-                            return_arrival_time="16:30", return_destination="SVMI"),
+            json=_operation(
+                date=day,
+                departure_time="09:00",
+                destination_date=day,
+                destination_time="09:30",
+                service_condition=["round_trip"],
+                return_date=day,
+                return_time="16:00",
+                return_arrival_date=day,
+                return_arrival_time="16:30",
+                return_destination="SVMI",
+            ),
         )
         assert first.status_code == 201, first.text
         busy = await general.post(TICKETS, json=_operation(date=day, departure_time="14:38"))
@@ -90,8 +105,8 @@ class TestReservation:
         free = await general.post(TICKETS, json=_operation(date=day, departure_time="16:30"))
         assert free.status_code == 201, free.text
 
-    async def test_availability_lists_the_tail_and_a_seated_passenger(self, general, ops):
-        day = "2027-08-15"
+    async def test_availability_lists_the_tail_and_a_seated_passenger(self, general):
+        day = (SALA_DAY + timedelta(days=3)).isoformat()
         first = await general.post(
             TICKETS,
             json=_operation(
@@ -104,7 +119,7 @@ class TestReservation:
         assert first.status_code == 201, first.text
         created = first.json()
         document = f"V{uuid.uuid4().int % 10**8:08d}"
-        seated = await ops.request(
+        seated = await general.request(
             "PUT",
             f"{TICKETS}{created['id']}/passengers/",
             json={
@@ -176,7 +191,7 @@ class TestRunway:
                 aircraft="YV2822",
                 origin="SVPM",
                 destination="SVMI",
-                date="2026-12-21",
+                date=(SALA_DAY + timedelta(days=1)).isoformat(),
                 departure_time="07:00",
             ),
         )
@@ -188,7 +203,7 @@ class TestRunway:
                 aircraft="YV3143",
                 origin="SVPM",
                 destination="SVMI",
-                date="2026-12-21",
+                date=(SALA_DAY + timedelta(days=1)).isoformat(),
                 departure_time="07:10",
             ),
         )
@@ -214,20 +229,15 @@ class TestInac:
             json=_operation(
                 origin=code,
                 destination="SVMI",
-                date="2026-12-22",
+                date=(SALA_DAY + timedelta(days=2)).isoformat(),
                 departure_time="06:00",
             ),
         )
-        assert missing.status_code == 422
-        assert "INAC" in missing.text
-        allowed = await general.post(
-            TICKETS,
-            json=_operation(
-                origin=code,
-                destination="SVMI",
-                date="2026-12-22",
-                departure_time="06:20",
-                inac_permit=True,
-            ),
-        )
-        assert allowed.status_code == 201, allowed.text
+        assert missing.status_code == 201, missing.text
+        op = missing.json()
+        assert any(hit["rule_id"] == "uncontrolled-airport" for hit in op["rule_hits"])
+        denied = await patch(general, op, payload={"inac_permit": True})
+        assert denied.status_code == 422 and "INAC" in denied.text
+        await attach(general, op, "permiso.pdf", field_key="inac_permit_file")
+        allowed = await patch(general, op, payload={"inac_permit": True})
+        assert allowed.status_code == 200, allowed.text

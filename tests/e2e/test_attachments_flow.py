@@ -13,6 +13,7 @@ from tests.e2e.attachments_support import (
     new_expense,
     pdf_bytes,
     png_bytes,
+    record_payment,
     upload,
 )
 from tests.e2e.conftest import API
@@ -268,6 +269,7 @@ class TestClosedTicket:
     async def _closed(self, admin):
         _, expense = await new_expense(admin)
         ticket = await attach(admin, expense, "a.pdf")
+        await record_payment(admin, expense)
         assert (await patch(admin, expense, status_code="verified")).status_code == 200
         return expense, ticket["files"][0]["id"]
 
@@ -279,7 +281,7 @@ class TestClosedTicket:
     async def test_delete_is_409(self, admin):
         expense, fid = await self._closed(admin)
         assert (await admin.delete(files_url(expense, f"{fid}/"))).status_code == 409
-        assert len(await files_of(admin, expense)) == 1
+        assert len(await files_of(admin, expense)) == 2
 
     async def test_the_attempt_is_audited_as_denied(self, admin):
         expense, _ = await self._closed(admin)
@@ -288,13 +290,13 @@ class TestClosedTicket:
 
     async def test_reading_a_closed_ticket_files_still_works(self, admin):
         expense, fid = await self._closed(admin)
-        assert len(await files_of(admin, expense)) == 1
+        assert len(await files_of(admin, expense)) == 2
         assert (await admin.get(files_url(expense, f"{fid}/download/"))).status_code == 200
 
     async def test_a_closed_upload_does_not_reach_the_archive(self, admin):
         expense, _ = await self._closed(admin)
         await upload(admin, expense, "tarde.pdf", pdf_bytes())
-        assert len(await files_of(admin, expense)) == 1
+        assert len(await files_of(admin, expense)) == 2
 
 
 class TestAccessAndScope:

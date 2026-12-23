@@ -6,11 +6,11 @@ from datetime import date
 import asyncpg
 
 from tests.e2e.attachments_support import attach, files_of
-from tests.e2e.closing_support import close_operation, ready_operation, set_signature, sign
-from tests.e2e.conftest import API, _plain_dsn
+from tests.e2e.closing_support import close_operation, finish_operation, set_signature, sign
+from tests.e2e.conftest import API, Api, _plain_dsn
 from tests.e2e.live_support import run_cli
 from tests.e2e.test_passengers import put
-from tests.e2e.tickets_support import FUTURE_DAY, ticket_url
+from tests.e2e.tickets_support import FUTURE_DAY, make_operation, ticket_url
 
 SCRIPT = "app.scripts.purge_personal_data"
 LINE = {"PASSENGER_RETENTION_DAYS": "2000"}  # only the 2020 operations are past it
@@ -57,11 +57,18 @@ async def age_closed_row(ticket_id: str, day: str) -> None:
 
 async def operation_with_manifest(api, tag: str, day: str, close: bool) -> tuple[dict, list[dict]]:
     await set_signature(api)
-    op = await ready_operation(api, date=FUTURE_DAY)
+    op = await make_operation(api, date=FUTURE_DAY, fbo_processed=True)
     passport = (await attach(api, op, "pasaporte.png", field_key="passport"))["files"][0]["id"]
     people = [person(tag, 1, passport), person(tag, 2)]
     assert (await put(api, op, people)).status_code == 200
     if close:
+        session = Api(api.app)
+        login = await session.login("piloto@transvalor.com")
+        assert login.status_code == 200, login.text
+        pilot = Api(api.app, session.ip, login.json()["token"])
+        marked = await put(pilot, op, [{**person, "traveled": True} for person in people])
+        assert marked.status_code == 200, marked.text
+        await finish_operation(api, op)
         assert (await sign(api, op)).status_code == 201
         assert (await close_operation(api, op)).status_code == 200
     await age_closed_row(op["id"], day)

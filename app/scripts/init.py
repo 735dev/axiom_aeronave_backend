@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -40,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 DEMO_PASSWORD = "demo1234"
 # These catalogs are the operation's master data. A database that already has the code
-# still receives the name, the sheet and the active flag from the seed.
+# receives master-data corrections, while operational fleet holds survive a restart.
 # Brands and models stay as an administrator left them: the catalog screens edit those names.
 REFRESHED_CATALOGS = frozenset(
     {
@@ -53,16 +54,33 @@ REFRESHED_CATALOGS = frozenset(
 )
 
 
+def catalog_seed_values(catalog: str, current: Any, item: dict) -> dict:
+    values = {
+        "name": item["name"],
+        "extra": item.get("extra"),
+        "sort_order": item.get("sort_order", 0),
+        "is_active": current.is_active if catalog in {"aircrafts", "aircraft_sheets"} else True,
+    }
+    if catalog == "aircraft_sheets":
+        from app.services.airworthiness import sheet_data
+
+        stored = sheet_data(current.extra)
+        wanted = sheet_data(values["extra"])
+        for field in ("status", "expected_return"):
+            if field in stored:
+                wanted[field] = stored[field]
+        if wanted == stored:
+            values["extra"] = current.extra
+        elif wanted:
+            values["extra"] = json.dumps(wanted, ensure_ascii=False)
+    return values
+
+
 def catalog_needs_refresh(catalog: str, current: Any, item: dict) -> bool:
-    """True when this seed row should replace the stored master data."""
-    if catalog not in REFRESHED_CATALOGS:
-        return False
-    extra = item.get("extra") or None
-    return (
-        current.name != item["name"]
-        or (current.extra or None) != extra
-        or current.sort_order != item.get("sort_order", 0)
-        or not current.is_active
+    """True when the stored master data differs, excluding maintenance decisions."""
+    return catalog in REFRESHED_CATALOGS and any(
+        getattr(current, key) != value
+        for key, value in catalog_seed_values(catalog, current, item).items()
     )
 
 
@@ -139,6 +157,14 @@ async def _seed_permissions(session: AsyncSession, data: SeedData, report: SeedR
             item.get("is_system", False),
         )
         report.add("permissions")
+        if item["code"] == "catalogs.aircrafts.manage":
+            roles = RoleRepository(session)
+            maintenance = await roles.get_by_code("maintenance")
+            if maintenance is not None:
+                grants = await permissions.by_codes(["catalogs.view", item["code"]])
+                await roles.replace_permissions(
+                    maintenance, [*maintenance.permissions, *grants.values()]
+                )
 
 
 # Ground support belongs to that role. Crew roles seeded earlier still hold the grant.
@@ -280,13 +306,7 @@ async def _seed_catalogs(session: AsyncSession, data: SeedData, report: SeedRepo
                 continue
             if not catalog_needs_refresh(key, current, item):
                 continue
-            refreshed = {
-                "name": item["name"],
-                "extra": item.get("extra"),
-                "sort_order": item.get("sort_order", 0),
-                "is_active": True,
-            }
-            await catalogs.update(current.id, refreshed)
+            await catalogs.update(current.id, catalog_seed_values(key, current, item))
             report.add("catalog_items_updated")
 
 
@@ -299,6 +319,9 @@ async def run_seed(session: AsyncSession) -> SeedReport:
         created_roles: set[str] = set()
         await _seed_roles(session, data, report, created_roles)
         await _seed_users(session, data, report)
+        from app.repositories.airworthiness import AirworthinessRepository
+
+        await AirworthinessRepository(session).lock()
         await _seed_catalogs(session, data, report)
         for hook in SEED_HOOKS:
             created = await hook(session)

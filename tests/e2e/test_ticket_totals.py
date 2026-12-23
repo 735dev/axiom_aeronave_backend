@@ -2,9 +2,21 @@
 
 import uuid
 
-from tests.e2e.closing_support import totals
+from tests.e2e.closing_support import decide, totals
+from tests.e2e.attachments_support import record_payment
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import make_expense, make_operation, patch
+from tests.e2e.tickets_support import make_expense, make_operation
+
+
+async def verify_expense(accounting, expense):
+    await record_payment(accounting, expense, invoice=True)
+    answer = await decide(accounting, expense, "verify")
+    assert answer.status_code == 201, answer.text
+
+
+async def reject_expense(accounting, expense):
+    answer = await decide(accounting, expense, "verify", "rejected")
+    assert answer.status_code == 201, answer.text
 
 
 def by_currency(body: dict) -> dict:
@@ -103,34 +115,34 @@ class TestStatesAreKeptApart:
         body = await totals(ops, parent_id=op["id"])
         assert body["pending_base"] == 100 and body["committed_base"] == 0
 
-    async def test_a_verified_expense_is_committed(self, ops, pilot):
+    async def test_a_verified_expense_is_committed(self, ops, pilot, accounting):
         op = await make_operation(ops)
         e = await make_expense(pilot, op, amount=100)
-        await patch(ops, e, status_code="verified")
+        await verify_expense(accounting, e)
         body = await totals(ops, parent_id=op["id"])
         assert body["committed_base"] == 100 and body["pending_base"] == 0
 
-    async def test_a_rejected_expense_is_excluded(self, ops, pilot):
+    async def test_a_rejected_expense_is_excluded(self, ops, pilot, accounting):
         op = await make_operation(ops)
         e = await make_expense(pilot, op, amount=100)
-        await patch(ops, e, status_code="rejected")
+        await reject_expense(accounting, e)
         body = await totals(ops, parent_id=op["id"])
         assert body["excluded_base"] == 100
         assert body["committed_base"] == body["pending_base"] == 0
 
-    async def test_all_three_buckets_at_once(self, ops, pilot):
+    async def test_all_three_buckets_at_once(self, ops, pilot, accounting):
         op = await make_operation(ops)
         a, b = await make_expense(pilot, op, amount=100), await make_expense(pilot, op, amount=30)
         c = await make_expense(pilot, op, amount=7)
-        await patch(ops, a, status_code="verified")
-        await patch(ops, c, status_code="rejected")
+        await verify_expense(accounting, a)
+        await reject_expense(accounting, c)
         body = await totals(ops, parent_id=op["id"])
         assert (body["committed_base"], body["pending_base"], body["excluded_base"]) == (100, 30, 7)
 
-    async def test_status_filter_narrows_the_sum(self, ops, pilot):
+    async def test_status_filter_narrows_the_sum(self, ops, pilot, accounting):
         op = await make_operation(ops)
         a, _ = await make_expense(pilot, op, amount=100), await make_expense(pilot, op, amount=30)
-        await patch(ops, a, status_code="verified")
+        await verify_expense(accounting, a)
         body = await totals(ops, parent_id=op["id"], status_code="verified")
         assert body["committed_base"] == 100 and body["pending_base"] == 0
 
@@ -176,11 +188,11 @@ class TestFilters:
         await make_expense(pilot, op, amount=500)
         assert (await totals(ops, parent_id=op["id"], q=token))["pending_base"] == 11
 
-    async def test_open_filter(self, ops, pilot):
+    async def test_open_filter(self, ops, pilot, accounting):
         op = await make_operation(ops)
         a = await make_expense(pilot, op, amount=100)
         await make_expense(pilot, op, amount=30)
-        await patch(ops, a, status_code="verified")
+        await verify_expense(accounting, a)
         assert (await totals(ops, parent_id=op["id"], open="true"))["pending_base"] == 30
 
     async def test_bad_dates_are_422(self, ops):
@@ -216,8 +228,9 @@ class TestPermissionAndScope:
     async def test_requires_login(self, anon):
         assert (await anon.get(f"{API}/tickets/totals/")).status_code == 401
 
-    async def test_a_pilot_without_analytics_gets_403(self, pilot):
-        assert (await pilot.get(f"{API}/tickets/totals/")).status_code == 403
+    async def test_a_role_without_analytics_gets_403(self, new_account):
+        api, _, _ = await new_account(["tickets.view"])
+        assert (await api.get(f"{API}/tickets/totals/")).status_code == 403
 
     async def test_analytics_without_ticket_view_is_403_or_empty(self, new_account, ops, pilot):
         op = await make_operation(ops)

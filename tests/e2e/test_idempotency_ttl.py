@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from tests.e2e.live_support import live_server  # noqa: F401  (fixture)
-from tests.e2e.tickets_support import OPERATION, TICKETS, new_key
+from tests.e2e.tickets_support import TICKETS, new_key
 
 TTL = 2
 
@@ -24,7 +24,7 @@ async def admin_remote(short_lived):
 
 
 def operation(title: str) -> dict:
-    return {"type_code": "operation", "title": title, "payload": dict(OPERATION)}
+    return {"type_code": "hangar_incident", "title": title, "payload": {"description": title}}
 
 
 class TestTtl:

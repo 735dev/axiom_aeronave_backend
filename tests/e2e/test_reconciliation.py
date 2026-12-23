@@ -364,7 +364,8 @@ class TestClose:
         assert (await close_period(ops, period)).status_code == 403
         assert (await report(admin, period))["close"] is None
 
-    async def test_a_pilot_cannot_even_read_the_report(self, pilot):
+    async def test_a_role_without_analytics_cannot_read_the_report(self, new_account):
+        pilot, _, _ = await new_account(["tickets.view"])
         assert (await pilot.get(f"{API}/reconciliation/?period=2001-01")).status_code == 403
 
     async def test_a_blocked_close_leaves_no_close_event(self, admin):
@@ -388,7 +389,8 @@ class TestClose:
         assert r.status_code == 200
         assert period in [p["period"] for p in r.json()]
 
-    async def test_the_period_list_needs_analytics(self, pilot):
+    async def test_the_period_list_needs_analytics(self, new_account):
+        pilot, _, _ = await new_account(["tickets.view"])
         assert (await pilot.get(f"{API}/reconciliation/periods/")).status_code == 403
 
     async def test_a_retry_with_the_same_idempotency_key_replays_the_answer(self, admin):

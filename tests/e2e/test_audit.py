@@ -288,11 +288,12 @@ class TestDiffContent:
 
     async def test_permission_exception_diff(self, admin, uniq):
         user = await create_user(admin, f"{uniq()}@example.com", await role_id(admin, "pilot"))
-        await admin.patch(
-            f"{API}/users/{user['id']}/", json={"granted_permissions": ["catalogs.view"]}
+        updated = await admin.patch(
+            f"{API}/users/{user['id']}/", json={"granted_permissions": ["audit.view"]}
         )
+        assert updated.status_code == 200, updated.text
         ev = (await events(admin, f"entity_id={user['id']}&action=permission_change"))["data"][0]
-        assert "catalogs.view" in str(ev["changes"])
+        assert "audit.view" in str(ev["changes"])
 
 
 class TestSessionEvents:

@@ -76,7 +76,7 @@ def start_server(env: dict[str, str]) -> tuple[subprocess.Popen, str]:
     raise RuntimeError("test server did not come up")
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def live_server(database):
     """`live_server(NAME=value, ...)` -> RemoteApi factory bound to a new server."""
     started: list[subprocess.Popen] = []
