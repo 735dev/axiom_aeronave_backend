@@ -12,8 +12,8 @@ se guardan en la base ni se devuelven en ninguna respuesta.
 | `GET /tickets/{id}/attachments/` | `tickets.view` | Archivos vigentes del ticket. |
 | `GET /tickets/{id}/attachments/{file_id}/download/` | `tickets.view` | Enlace firmado `{url, expires_at}` (~5 min, nunca se guarda). |
 | `DELETE /tickets/{id}/attachments/{file_id}/` | `tickets.edit` | Quita el archivo mientras el ticket no este cerrado. |
-| `POST /tickets/{id}/attachments/{file_id}/validate/` | `tickets.edit` | Valida la lectura del comprobante (compuerta de revision). |
-| `GET /attachments/pending/` | `tickets.edit` | Cola de lecturas por validar, acotada en la query a lo que el usuario ve. `limit` maximo **50** (los demas listados admiten 100); por encima: 422 en español (`Revisa los campos marcados: limit.`). |
+| `POST /tickets/{id}/attachments/{file_id}/validate/` | `review.validate` y edición del tipo de ticket | Valida la lectura del comprobante (compuerta de revision). |
+| `GET /attachments/pending/` | `review.validate` | Cola de lecturas por validar, acotada en la query a lo que el usuario ve. `limit` maximo **50** (los demas listados admiten 100); por encima: 422 en español (`Revisa los campos marcados: limit.`). |
 | `POST /attachments/extract/` | `tickets.create`/`edit` | Lee un comprobante **antes** de crear el registro. No guarda nada. Un tipo inexistente o que el usuario no puede usar responde el mismo **404** (`El tipo de registro no existe.`); el 403 queda solo para la ausencia del permiso de ruta (middleware). |
 
 Fuera del contrato: listar, quitar, `validate` por archivo y `pending`.

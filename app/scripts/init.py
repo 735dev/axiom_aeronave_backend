@@ -257,6 +257,64 @@ async def _seed_role_type_grants(
         report.add("role_type_grants", len(found))
 
 
+async def _restrict_existing_role_permissions(
+    session: AsyncSession, data: SeedData, report: SeedReport
+) -> None:
+    """Replace legacy broad grants with the corresponding operational grants."""
+    roles, permissions = RoleRepository(session), PermissionRepository(session)
+    for code in ("pilot", "copilot", "maintenance", "admin", "ground", "avsec"):
+        role = await roles.get_by_code(code)
+        if role is None:
+            continue
+        held = {permission.code: permission for permission in role.permissions}
+        replaced = set()
+        for base in ("tickets.view", "tickets.create", "tickets.edit", "tickets.status"):
+            wanted = [grant for grant in data.role_type_grants[code] if grant.startswith(base + ".")]
+            if base not in held or not wanted:
+                continue
+            held.update(await permissions.by_codes(wanted))
+            replaced.add(base)
+        if code in {"maintenance", "ground", "avsec"}:
+            replaced.update(name for name in held if name == "tickets.status" or name.startswith("tickets.status."))
+        if code == "avsec":
+            replaced.update(name for name in held if name == "tickets.create" or name.startswith("tickets.create."))
+        if code in {"pilot", "copilot"}:
+            replaced.update({"invoices.view", "clients.view", "analytics.view"} & held.keys())
+        if code in {"admin", "avsec"}:
+            replaced.update({"catalogs.view"} & held.keys())
+        if replaced:
+            await roles.replace_permissions(
+                role, [permission for name, permission in held.items() if name not in replaced]
+            )
+            report.add("restricted_role_permissions")
+
+    for code in ("admin", "executive"):
+        role = await roles.get_by_code(code)
+        if role is None:
+            continue
+        held = {permission.code for permission in role.permissions}
+        if "analytics.view" in held and "reconciliation.view" not in held:
+            grant = await permissions.get_by_code("reconciliation.view")
+            await roles.replace_permissions(role, [*role.permissions, grant])
+            report.add("financial_role_reads")
+    review = await ModuleRepository(session).get_by_code("review")
+    if review and review.menu_permission == "tickets.edit":
+        # The previous permission was generic editing. Move the existing
+        # default reviewer role to the new permission once.
+        admin = await roles.get_by_code("admin")
+        grant = await permissions.get_by_code("review.validate")
+        if admin and grant and grant.code not in {p.code for p in admin.permissions}:
+            await roles.replace_permissions(admin, [*admin.permissions, grant])
+            report.add("receipt_review_role")
+        review.menu_permission = "review.validate"
+        report.add("receipt_review_menu")
+
+    module = await ModuleRepository(session).get_by_code("reconciliation")
+    if module and module.menu_permission == "analytics.view":
+        module.menu_permission = "reconciliation.view"
+        report.add("financial_menu_permission")
+
+
 async def _seed_users(session: AsyncSession, data: SeedData, report: SeedReport) -> None:
     users = UserRepository(session)
     roles = RoleRepository(session)
@@ -328,6 +386,7 @@ async def run_seed(session: AsyncSession) -> SeedReport:
             if created:
                 report.add(hook.__name__, created)
         await _seed_role_type_grants(session, data, report, created_roles)
+        await _restrict_existing_role_permissions(session, data, report)
     if report.total:
         # One summary event instead of one per seeded row.
         detail = ", ".join(f"{count} {kind}" for kind, count in sorted(report.created.items()))

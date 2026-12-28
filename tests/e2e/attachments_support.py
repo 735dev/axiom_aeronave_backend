@@ -73,7 +73,9 @@ def readable_png(low: bool | None = None) -> bytes:
         readable, lows = _fake_reading(candidate)
         if not readable:
             continue
-        if low is None or low == any(lows):
+        # A low-confidence supplier can be dropped by catalogue validation.
+        # Force the amount to be doubtful when testing the review gate.
+        if low is None or (low and lows[0]) or (not low and not any(lows)):
             return candidate
 
 

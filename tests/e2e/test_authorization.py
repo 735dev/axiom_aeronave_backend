@@ -72,10 +72,11 @@ class TestAuthenticatedOnlyRoutes:
         for path in (
             f"{API}/auth/me/",
             f"{API}/modules/",
-            f"{API}/catalog-items/",
+            f"{API}/catalog-items/?catalog=airports&is_active=true",
             f"{API}/auth/me/signature/",
         ):
             assert (await api.get(path)).status_code == 200, path
+        assert (await api.get(f"{API}/catalog-items/")).status_code == 403
 
     async def test_permission_check_is_any_of(self, new_account):
         for perm in ("roles.view", "roles.manage", "users.view", "users.manage"):

@@ -2,7 +2,7 @@ import pytest
 
 from tests.e2e.attachments_support import record_payment
 from tests.e2e.closing_support import decide, record_preflight
-from tests.e2e.conftest import API
+from tests.e2e.conftest import API, role_by_code
 from tests.e2e.tickets_support import (
     EXPENSE,
     OPERATION,
@@ -675,10 +675,15 @@ class TestStatusChanges:
         made = await admin.post(TICKETS, json={"type_code": "flujo_estricto", "payload": {}})
         assert made.status_code == 201, made.text
         ticket = made.json()
+        role = await role_by_code(admin, "admin")
+        url = f"{API}/roles/{role['id']}/"
+        grants = [*role["permissions"], "tickets.view.flujo_estricto", "tickets.status.flujo_estricto"]
+        assert (await admin.patch(url, json={"permissions": grants})).status_code == 200
         assert (await patch(accounting, ticket, status_code="z")).status_code == 422
         assert (await patch(accounting, ticket, status_code="b")).status_code == 200
         assert (await patch(accounting, ticket, status_code="a")).status_code == 422
         assert (await patch(accounting, ticket, status_code="z")).status_code == 200
+        assert (await admin.patch(url, json={"permissions": role["permissions"]})).status_code == 200
 
     async def test_failed_status_change_keeps_the_old_status(self, admin):
         exp = await make_expense(admin, await make_operation(admin))

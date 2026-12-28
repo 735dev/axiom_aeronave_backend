@@ -75,12 +75,33 @@ CODIGO_CODES = frozenset(c.value for c in AttachmentCode)
 ATTACHMENT_UPLOAD_SEGMENT = "/attachments/"
 
 
-def can_view_attachment(file, permissions: frozenset[str]) -> bool:
-    """Passenger identity documents follow the manifest's existing permission."""
-    return not (
-        (file.document_type == "documento_pasajero" or file.field_key == "passenger_document")
-        and "passengers.view" not in permissions
-    )
+def can_view_attachment(
+    file,
+    permissions: frozenset[str],
+    *,
+    role_code: str | None = None,
+    type_code: str | None = None,
+    sees_full: bool = True,
+) -> bool:
+    """Passenger and financial documents follow the ticket's read scope."""
+    if (
+        file.document_type in {"documento_pasajero", "pasaporte"}
+        or file.field_key in {"passenger_document", "passport"}
+    ) and "passengers.view" not in permissions:
+        return False
+    if not sees_full and role_code == "maintenance":
+        if type_code == "operation":
+            return False
+        if type_code == "technical_report":
+            return file.field_key == "photo" or file.document_type == "evidencia_tecnica"
+    if not sees_full and type_code == "operation":
+        if role_code == "ground":
+            return file.document_type in {"soporte_combustible", "factura_suministros", "adjunto"}
+        if role_code == "avsec":
+            return file.document_type in {"adjunto", "evidencia_tecnica"}
+    if not sees_full and role_code in {"pilot", "copilot", "ground"} and type_code == "expense":
+        return file.field_key != "payment_proof" and file.document_type != "pago_gasto"
+    return True
 
 # Financial documents already archived by the crew or ground support.
 OPERATION_RECEIPT_CONCEPTS = {

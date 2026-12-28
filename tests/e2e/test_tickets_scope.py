@@ -95,6 +95,7 @@ class TestIdor:
             "tickets.edit",
             "tickets.create",
             "tickets.decide_any",
+            "review.validate",
         )
         op = await make_operation(admin)
         return api, op
@@ -307,7 +308,7 @@ class TestFieldPermissions:
             await patch(admin, report, payload={"director_authorization": "ok"})
         ).status_code == 200
 
-    async def test_fields_the_user_may_not_view_are_hidden(self, admin, pilot, uniq):
+    async def test_fields_the_user_may_not_view_are_hidden(self, admin, new_account, uniq):
         code = f"vista_{uniq()[:6]}"
         t = await admin.post(
             f"{API}/ticket-types/",
@@ -331,9 +332,10 @@ class TestFieldPermissions:
         )
         assert made.status_code == 201, made.text
         assert made.json()["payload"]["secret"] == "clave"
-        seen = await pilot.get(ticket_url(made.json()))
+        viewer, _, _ = await new_account([f"tickets.view.{code}"])
+        seen = await viewer.get(ticket_url(made.json()))
         assert seen.json()["payload"] == {"open_note": "hola"}
-        listed = (await pilot.get(f"{TICKETS}?type_code={code}")).json()["data"][0]
+        listed = (await viewer.get(f"{TICKETS}?type_code={code}")).json()["data"][0]
         assert "secret" not in listed["payload"]
 
     async def test_the_pilot_cannot_read_the_global_audit(self, pilot):

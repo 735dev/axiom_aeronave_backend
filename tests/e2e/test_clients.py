@@ -29,8 +29,8 @@ async def create_client(api, body: dict | None = None) -> dict:
 
 
 class TestWhoCreatesClients:
-    async def test_operations_can_read_clients_and_cannot_create_one(self, ops):
-        assert (await ops.get(f"{API}/clients/")).status_code == 200
+    async def test_the_pilot_cannot_browse_or_create_clients(self, ops):
+        assert (await ops.get(f"{API}/clients/")).status_code == 403
         assert (await ops.post(f"{API}/clients/", json=natural())).status_code == 403
 
     async def test_general_management_and_administration_create_clients(self, general, accounting):
@@ -132,7 +132,10 @@ class TestPeople:
         op = await make_operation(ops)
         assert (await patch(pilot, op, client_id=client["id"])).status_code == 403
         assert (await patch(general, op, client_id=client["id"])).status_code == 200
+        assert (await pilot.get(f"{API}/clients/")).status_code == 403
+        assert (await pilot.get(f"{API}/clients/{client['id']}/")).status_code == 403
         assert (await pilot.get(f"{API}/persons/")).status_code == 200
+        assert (await pilot.get(ticket_url(op))).json()["client_name"] == client["full_name"]
         listed = await pilot.get(ticket_url(op, "client-people/"))
         assert listed.status_code == 200, listed.text
         assert [row["document"] for row in listed.json()] == [number]

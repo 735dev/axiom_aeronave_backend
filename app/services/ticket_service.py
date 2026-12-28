@@ -130,7 +130,7 @@ from app.utils.closing import (
     hard_block_message,
 )
 from app.config.closing import BlockerKind
-from app.config.attachments import OPERATION_RECEIPT_CONCEPTS
+from app.config.attachments import OPERATION_RECEIPT_CONCEPTS, can_view_attachment
 from app.utils.actt import arrival_confirmed, route_confirmation, stamp_actt
 from app.utils.preflight import (
     base_fuel_pending, clearance_granted, findings_summary, preflight_problem, preflight_required,
@@ -184,6 +184,7 @@ def _busy_window(
 
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
 NO_STATUS_MESSAGE = "No tienes permiso para cambiar el estado de este tipo de registro."
+OPERATION_STATUS_MESSAGE = "Gerencia General gestiona los estados de la operación."
 CREW_OWN_DUTIES_MESSAGE = (
     "Solo puedes registrar lo que corresponde a tu rol. Esto es de otro rol: {labels}."
 )
@@ -868,7 +869,9 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             if key and key not in seen_keys:
                 seen_keys.add(key)
                 keys.append(key)
-        if exclude_id is not None:
+        if "passengers.view" not in self.held:
+            keys.clear()
+        elif exclude_id is not None:
             for row in await repo.manifest(exclude_id):
                 if (
                     row.document_key
@@ -1316,6 +1319,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             else self.held
         )
         incoming = dict(data.get("payload") or {})
+        if not system and self.principal.role_code in FLIGHT_CREW and code in {"technical_report", "inac_permit"}:
+            self._reject_foreign(ticket_type, [key for key, value in incoming.items() if value is not None])
         if parent is not None:
             incoming = inherit_parent_facts(
                 {field.key for field in ticket_type.fields},
@@ -1534,9 +1539,13 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         ticket_type = ticket.type
         manages_ticket = self.principal.role_code in TICKET_MANAGEMENT_ROLES
         correcting = manages_ticket and can_correct(self.held, ticket_type.code)
-        if not manages_ticket:
+        administration_duties = self.principal.role_code == "admin" and ticket_type.code in {
+            OPERATION_TYPE_CODE, "technical_report", "inac_permit"
+        }
+        if not manages_ticket or administration_duties:
             if "status_code" in body:
-                raise TicketError("forbidden", NO_STATUS_MESSAGE)
+                message = OPERATION_STATUS_MESSAGE if ticket_type.code == OPERATION_TYPE_CODE else NO_STATUS_MESSAGE
+                raise TicketError("forbidden", message)
             if not set(body).issubset(STEP_WRITE_FIELDS):
                 raise TicketError("forbidden", NO_EDIT_MESSAGE)
         if not self._may_write(ticket_type, body) and set(body) != {"comment"}:
@@ -1547,7 +1556,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             raise TicketError("forbidden", EXPIRED_MESSAGE)
         crew_duties_only = not correcting and self._crew_limited(ticket)
         own_expense = ticket_type.code == "expense" and ticket.created_by_id == self.principal.user_id
-        own_duties_only = not manages_ticket and not own_expense
+        own_duties_only = (not manages_ticket or administration_duties) and not own_expense
         changed: set[str] = set()
 
         values: dict[str, Any] = {}
@@ -1621,7 +1630,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         target: TicketTypeStatus | None = None
         if body.get("status_code") and body["status_code"] != before_status.code:
             if not correcting and not can_status(self.held, ticket_type.code):
-                raise TicketError("forbidden", NO_STATUS_MESSAGE)
+                message = OPERATION_STATUS_MESSAGE if ticket_type.code == OPERATION_TYPE_CODE else NO_STATUS_MESSAGE
+                raise TicketError("forbidden", message)
             target = await self._plan_status(
                 ticket,
                 ticket_type,
@@ -2451,10 +2461,10 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         )
         principal = self.principal
         if (
-            principal.role_code not in {"ground", "maintenance"}
+            principal.role_code not in {"ground", "maintenance", "pilot", "copilot", "avsec"}
             or principal.sees_full_ticket
             or PERM_DECIDE_ANY in principal.permissions
-            or ticket.type.code not in {OPERATION_TYPE_CODE, "technical_report"}
+            or ticket.type.code not in {OPERATION_TYPE_CODE, "technical_report", "expense", "inac_permit"}
         ):
             return events, total
         keys = {field.key: None for field in ticket.type.fields}
@@ -2463,16 +2473,29 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             ticket.type.fields,
             self.held,
             sees_full=False,
-            own_steps={step.code for step in ticket.type.steps if step.role_id == principal.role_id},
+            own_steps={
+                step.code for step in ticket.type.steps
+                if step.role_id == principal.role_id or shares_operational_step(
+                    principal.role_code, step.role_code, signature=step.requires_signature
+                )
+            },
             role_code=principal.role_code,
             type_code=ticket.type.code,
         )
         hidden = keys.keys() - visible.keys()
-        hidden |= CREW_ROUTE_KEYS | {"alternate", "scope", "relations", "schedule", "route_note", "actual_departure", "actual_arrival", "arrival_next_day", "exclusive_hold", "operated_minutes", "actt"}
+        hidden.add("payload")
+        if principal.role_code in {"ground", "maintenance", "avsec"}:
+            hidden |= {"title", "client_id", "client_name", "client_code", "amount", "amount_base", "currency"}
+            hidden |= CREW_ROUTE_KEYS | {"alternate", "scope", "relations", "schedule", "route_note", "actual_departure", "actual_arrival", "arrival_next_day", "exclusive_hold", "operated_minutes", "actt"}
         # Filter the response only; audit records remain immutable.
         return [
             AuditEventRead.model_validate(event).model_copy(update={
-                "changes": [change for change in event.changes if change.get("field") not in hidden],
+                "changes": [change for change in event.changes if change.get("field") not in hidden and (
+                    change.get("field") in visible or event.actor_role == principal.role_name
+                    or change.get("field") in {"status", "status_code", "status_id"}
+                )],
+                **({"summary": "Actualización del expediente", "entity_label": ticket.code}
+                   if event.actor_role != principal.role_name else {}),
             })
             for event in events
         ], total
@@ -2481,7 +2504,19 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
 
     async def list_readings(self, id) -> list[TicketExtraction]:  # noqa: A002
         ticket = await self._scoped(id)
-        return await self.extractions.for_ticket(ticket.id)
+        if self.principal.role_code == "maintenance" and not self.principal.sees_full_ticket:
+            return []
+        readings = await self.extractions.for_ticket(ticket.id)
+        principal = self.principal
+        visible_files = {
+            file.id for file in ticket.attachments
+            if can_view_attachment(
+                file, principal.permissions, role_code=principal.role_code,
+                type_code=ticket.type.code, sees_full=principal.sees_full_ticket,
+            )
+        }
+        readings = [reading for reading in readings if reading.attachment_id is None or reading.attachment_id in visible_files]
+        return readings
 
     async def propose_reading(self, id, data) -> TicketExtraction:  # noqa: A002
         ticket = await self._scoped(id, lock=True)
@@ -2539,11 +2574,23 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         body = data.model_dump(mode="json") if hasattr(data, "model_dump") else dict(data)
         ticket = await self._scoped(id, lock=True)
         ticket_type = ticket.type
+        if "review.validate" not in self.principal.permissions:
+            raise TicketError("forbidden", "No tienes permiso para validar comprobantes.")
         self._require_edit(ticket_type)
         await self._reject_if_locked(ticket, "validar un comprobante de")
         reading = await self.extractions.get_of_ticket(ticket.id, reading_id)
         if reading is None:
             raise NotFoundException("lectura no encontrada")
+        if reading.attachment_id is not None:
+            principal = self.principal
+            if not any(
+                file.id == reading.attachment_id and can_view_attachment(
+                    file, principal.permissions, role_code=principal.role_code,
+                    type_code=ticket_type.code, sees_full=principal.sees_full_ticket,
+                )
+                for file in ticket.attachments
+            ):
+                raise NotFoundException("lectura no encontrada")
         if reading.status != ExtractionStatus.EXTRACTED.value:
             raise TicketError("validation", "Esa lectura no está pendiente de validación.")
 

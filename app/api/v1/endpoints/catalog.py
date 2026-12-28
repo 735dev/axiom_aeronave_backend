@@ -48,6 +48,11 @@ class CatalogController(ContractController):
         page: int = Query(default=1, ge=1, le=MAX_PAGE_NUMBER),
         limit: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     ):
+        permissions = self.service.principal.permissions
+        if not {"catalogs.view", "catalogs.manage"} & permissions and not (catalog and is_active is True):
+            from app.exceptions.tickets import TicketError
+
+            raise TicketError("forbidden", "Solo puedes consultar las opciones activas de un catálogo para los formularios.")
         return await super().list()
 
     @router.post(

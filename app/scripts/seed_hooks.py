@@ -36,7 +36,18 @@ async def seed_ticket_types(session: AsyncSession) -> int:
     created = 0
     for seed in data.ticket_types:
         await permissions.register_type_permissions(seed["code"], seed["name"])
-        if await types.code_taken(seed["code"]):
+        existing = await types.get_by_code(seed["code"])
+        if existing is not None:
+            if seed["code"] == "inac_permit":
+                definitions = {field["key"]: field for field in seed["fields"]}
+                for field in existing.fields:
+                    definition = definitions.get(field.key)
+                    if definition is None:
+                        continue
+                    for key in ("step_code", "edit_permission"):
+                        if key in definition and getattr(field, key) != definition[key]:
+                            setattr(field, key, definition[key])
+                            created += 1
             continue
 
         async def role_id(code: str | None):

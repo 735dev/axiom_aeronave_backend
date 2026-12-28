@@ -32,11 +32,16 @@ def override_codes(user: AppUser, effect: OverrideEffect) -> set[str]:
     }
 
 
+def _is_revoked(code: str, revoked: set[str]) -> bool:
+    # Revoking a global permission also revokes the derived grants it encompasses.
+    return any(code == base or code.startswith(base + ".") for base in revoked)
+
+
 def effective_codes(user: AppUser) -> frozenset[str]:
     """What the user can actually do. A revocation always wins over the role."""
     granted = override_codes(user, OverrideEffect.GRANT)
     revoked = override_codes(user, OverrideEffect.REVOKE)
-    return frozenset((role_codes(user) | granted) - revoked)
+    return frozenset(code for code in role_codes(user) | granted if not _is_revoked(code, revoked))
 
 
 def effective_breakdown(user: AppUser) -> list[EffectivePermission]:
@@ -50,7 +55,7 @@ def effective_breakdown(user: AppUser) -> list[EffectivePermission]:
 
     rows: list[EffectivePermission] = []
     for code in sorted(by_code):
-        if code in revoked:
+        if _is_revoked(code, revoked):
             origin = PermissionOrigin.REVOKED
         elif code in from_role:
             origin = PermissionOrigin.ROLE

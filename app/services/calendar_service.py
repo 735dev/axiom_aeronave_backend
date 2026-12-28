@@ -122,9 +122,18 @@ class CalendarService:
             )
         return code, blocks
 
+    def _may_read_event(self, event: CalendarEvent) -> bool:
+        principal = current_principal(self.request)
+        if principal.sees_full_ticket or principal.role_code not in {"maintenance", "pilot", "copilot"}:
+            return True
+        own = event.created_by_id == principal.user_id or any(
+            row.user_id == principal.user_id for row in event.assignees
+        )
+        return own or event.blocks_aircraft or (event.ticket_id is not None and event.title.startswith("Vuelo "))
+
     async def between(self, start: datetime, end: datetime) -> list[dict]:
         rows = await self.repository.between(_aware(start), _aware(end))
-        return await self._with_duties(rows)
+        return await self._with_duties([event for event in rows if self._may_read_event(event)])
 
     async def _with_duties(self, events: list[CalendarEvent]) -> list[dict]:
         pending = await self._duty_index(events)
@@ -132,6 +141,10 @@ class CalendarService:
             {event.ticket_id for event in events if event.ticket_id}
         )
         rows = []
+        principal = current_principal(self.request)
+        scoped_roles = {"maintenance", "pilot", "copilot"}
+        limited = not principal.sees_full_ticket and principal.role_code in scoped_roles
+        own_roles = {principal.role_code} if principal.role_code == "maintenance" else {"pilot", "copilot"}
         for event in events:
             item = self._read(event)
             if event.ticket_id in statuses:
@@ -140,6 +153,14 @@ class CalendarService:
                     ticket_status_code=code, ticket_status_name=name, ticket_status_color=color
                 )
             duties, gaps = pending.get(event.id, ([], []))
+            if limited:
+                duties = [duty for duty in duties if duty["role_code"] in own_roles]
+                gaps = [gap for gap in gaps if gap["role_code"] in own_roles]
+                if principal.role_code == "maintenance" and event.ticket_id and event.title.startswith("Vuelo "):
+                    item["title"] = event.title.partition(" · ")[0]
+                    item["notes"] = None
+                if principal.role_code in {"pilot", "copilot"} and event.blocks_aircraft and event.created_by_id != principal.user_id:
+                    item["notes"] = None
             item["duties"] = duties
             item["gaps"] = gaps
             rows.append(item)
@@ -291,7 +312,7 @@ class CalendarService:
     async def update(self, event_id: UUID, data: dict) -> dict:
         await self.airworthiness.lock()
         event = await self.repository.get(event_id)
-        if event is None:
+        if event is None or not self._may_read_event(event):
             raise AdminError("not_found", "El evento no existe.")
         previous_tail = event.aircraft_code if event.blocks_aircraft else None
         if data.get("title"):
@@ -345,7 +366,7 @@ class CalendarService:
     async def delete(self, event_id: UUID) -> None:
         await self.airworthiness.lock()
         event = await self.repository.get(event_id)
-        if event is None:
+        if event is None or not self._may_read_event(event):
             raise AdminError("not_found", "El evento no existe.")
         tail = event.aircraft_code if event.blocks_aircraft else None
         await self.repository.delete(event)

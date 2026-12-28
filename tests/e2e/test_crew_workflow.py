@@ -129,7 +129,7 @@ async def test_payment_receipt_required(pilot, logged, payment_method):
     await attach(administration, expense, "factura.pdf", field_key="support")
     refused = await decide(administration, expense, "verify")
     assert refused.status_code == 422, refused.text
-    assert (await upload(pilot, expense, field_key="payment_proof")).status_code == 403
+    assert (await upload(pilot, expense, field_key="payment_proof")).status_code == 404
     await attach(administration, expense, "pago.pdf", field_key="payment_proof")
     verified = await decide(administration, expense, "verify")
     assert verified.status_code == 201, verified.text

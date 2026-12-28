@@ -29,6 +29,30 @@ from app.repositories.audit_trail import AuditEntry
 from app.repositories.base import AuditedRepository
 from app.utils.audit_diff import diff_values
 from app.utils.ticket_access import viewable_type_codes
+from app.utils.principal import Principal
+
+
+def visible_ticket_clause(principal: Principal):
+    """One row scope for tickets, totals and their receipt queue."""
+    codes = viewable_type_codes(principal.permissions)
+    if codes is not None and not codes:
+        return false()
+    visible = (
+        true() if codes is None else Ticket.type_id.in_(
+            select(TicketType.id).where(TicketType.code.in_(sorted(codes)))
+        )
+    )
+    if principal.role_code in {"pilot", "copilot", "ground"} and not principal.sees_full_ticket:
+        expense = select(TicketType.id).where(TicketType.code == "expense")
+        visible = and_(
+            visible,
+            or_(
+                Ticket.type_id.not_in(expense),
+                Ticket.created_by_id == principal.user_id,
+                Ticket.assigned_user_id == principal.user_id,
+            ),
+        )
+    return visible
 
 
 class TicketRepository(AuditedRepository[Ticket]):
@@ -46,12 +70,13 @@ class TicketRepository(AuditedRepository[Ticket]):
 
     def _visible_clause(self):
         """Tickets of the types the caller may view. Fails closed without a principal."""
-        codes = viewable_type_codes(self.service.principal.permissions)
-        if codes is None:
-            return true()
-        if not codes:
-            return false()
-        return Ticket.type_id.in_(select(TicketType.id).where(TicketType.code.in_(sorted(codes))))
+        return visible_ticket_clause(self.service.principal)
+
+    def _build_search_condition(self, search, search_fields):
+        principal = self.service.principal
+        if principal.role_code == "maintenance" and not principal.sees_full_ticket:
+            search_fields = [field for field in (search_fields or []) if field != "title"]
+        return super()._build_search_condition(search, search_fields)
 
     def _mine_clause(self):
         principal = self.service.principal

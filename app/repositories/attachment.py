@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import delete, false, func, nulls_last, select, true
+from sqlalchemy import delete, func, nulls_last, or_, select, true
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import Select
 
@@ -14,7 +14,7 @@ from app.models.attachment import AttachmentUpload, TicketAttachment
 from app.models.ticket import Ticket, TicketExtraction, TicketType, TicketTypeStatus
 from app.repositories.audit_trail import AuditEntry
 from app.repositories.base import AuditedRepository
-from app.utils.ticket_access import viewable_type_codes
+from app.repositories.ticket import visible_ticket_clause
 
 
 class AttachmentRepository(AuditedRepository[TicketAttachment]):
@@ -38,16 +38,18 @@ class AttachmentRepository(AuditedRepository[TicketAttachment]):
     # --- row-level scope: the tickets the caller may view ---------------------------------
 
     def _visible_tickets(self):
-        codes = viewable_type_codes(self.service.principal.permissions)
-        if codes is None:
-            return true()
-        if not codes:
-            return false()
-        return Ticket.type_id.in_(select(TicketType.id).where(TicketType.code.in_(sorted(codes))))
+        return visible_ticket_clause(self.service.principal)
 
     def build_list_queryset(self, **kwargs: Any) -> Select:
         """The validation queue: live attachments whose reading still waits for a person,
         of viewable tickets only. Doubtful readings first, then the larger amounts."""
+        principal = self.service.principal
+        allowed_files = true()
+        if principal.role_code == "maintenance" and not principal.sees_full_ticket:
+            types = select(TicketType.id).where(TicketType.code == "hangar_incident")
+            allowed_files = or_(Ticket.type_id.in_(types), TicketAttachment.field_key == "photo", TicketAttachment.document_type == "evidencia_tecnica")
+        elif principal.role_code in {"pilot", "copilot"} and not principal.sees_full_ticket:
+            allowed_files = TicketAttachment.field_key.is_distinct_from("payment_proof") & (TicketAttachment.document_type != "pago_gasto")
         doubtful = TicketExtraction.fields.contains([{"confidence": "low"}])
         return (
             select(TicketAttachment)
@@ -57,6 +59,7 @@ class AttachmentRepository(AuditedRepository[TicketAttachment]):
                 TicketAttachment.deleted_at.is_(None),
                 TicketExtraction.status == "extracted",
                 self._visible_tickets(),
+                allowed_files,
             )
             .options(selectinload(TicketAttachment.ticket))
             .order_by(

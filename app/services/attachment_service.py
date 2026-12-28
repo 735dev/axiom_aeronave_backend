@@ -120,14 +120,19 @@ class AttachmentService(ProjectService[TicketAttachment]):
 
     # ------------------------------------------------------------------ reads
 
+    def _may_read_file(self, ticket: Ticket, file: TicketAttachment) -> bool:
+        principal = self.principal
+        return can_view_attachment(file, principal.permissions, role_code=principal.role_code,
+                                   type_code=ticket.type.code, sees_full=principal.sees_full_ticket)
+
     async def list_for_ticket(self, id) -> list[TicketAttachment]:  # noqa: A002
         ticket = await self.tickets.visible_ticket(id)
-        return [file for file in await self.repository.live_of_ticket(ticket.id) if can_view_attachment(file, self.principal.permissions)]
+        return [file for file in await self.repository.live_of_ticket(ticket.id) if self._may_read_file(ticket, file)]
 
     async def _attachment(self, ticket_id, attachment_id) -> tuple[Ticket, TicketAttachment]:
         ticket = await self.tickets.visible_ticket(ticket_id)
         attachment = await self.repository.get_of_ticket(ticket.id, attachment_id)
-        if attachment is None or not can_view_attachment(attachment, self.principal.permissions):
+        if attachment is None or not self._may_read_file(ticket, attachment):
             raise NotFoundException("archivo no encontrado")
         return ticket, attachment
 
@@ -541,7 +546,7 @@ class AttachmentService(ProjectService[TicketAttachment]):
         ):
             raise AttachmentError("forbidden", "No tienes permiso para quitar comprobantes.")
         attachment = await self.repository.get_of_ticket(ticket.id, attachment_id)
-        if attachment is None or not can_view_attachment(attachment, self.principal.permissions):
+        if attachment is None or not self._may_read_file(ticket, attachment):
             raise NotFoundException("archivo no encontrado")
         if not manages_ticket and attachment.uploaded_by_id != self.principal.user_id:
             raise AttachmentError("forbidden", "Solo puedes quitar comprobantes que hayas adjuntado.")

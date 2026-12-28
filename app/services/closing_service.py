@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 
 from app.config.tickets import PERM_CLOSING_VIEW_ALL, DecisionValue
+from app.config.attachments import can_view_attachment
 from app.repositories.closing import TicketClosingRepository
 from app.repositories.ticket_analytics import Totals
 from app.repositories.ticket_support import TicketSupportRepository
@@ -32,14 +33,31 @@ class ClosingService(ProjectService[Ticket]):
         root, children = found
         members = [root, *children]
         ids = [m.id for m in members]
-        counts = await self.supports.counts(ids)
-        inventory = await self.supports.inventory(members)
+        principal = self.principal
+        full = {"reconciliation.view", PERM_CLOSING_VIEW_ALL} <= principal.permissions
+        all_children = await self.repository.children_of(root.id)
+        all_members = [root, *all_children]
+        all_counts = await self.supports.counts([m.id for m in all_members])
+        all_inventory = await self.supports.inventory(all_members)
         blockers = rules.blockers(
             root,
-            children,
-            counts,
-            [(i.ticket_id, i.ticket_code, i.name) for i in inventory if i.awaiting_validation],
+            all_children,
+            all_counts,
+            [(i.ticket_id, i.ticket_code, i.name) for i in all_inventory if i.awaiting_validation],
         )
+        ready = rules.is_ready(blockers)
+        files = await self.supports.files(ids)
+        by_ticket = {ticket.id: ticket for ticket in members}
+        allowed_files = {file.id for file in files if can_view_attachment(
+            file, principal.permissions, role_code=principal.role_code,
+            type_code=by_ticket[file.ticket_id].type.code, sees_full=principal.sees_full_ticket,
+        )}
+        inventory = [item for item in await self.supports.inventory(members) if item.file_id in allowed_files]
+        counts = {ticket_id: 0 for ticket_id in ids}
+        for file in files:
+            if file.id in allowed_files:
+                counts[file.ticket_id] += 1
+        blockers = [b for b in blockers if b.ticket_id in by_ticket]
 
         scope = {"parent_id": root.id}
         totals = await self.repository.totals(scope)
@@ -51,13 +69,11 @@ class ClosingService(ProjectService[Ticket]):
         for item in inventory:
             by_type[item.document_type] = by_type.get(item.document_type, 0) + 1
 
-        ready = rules.is_ready(blockers)
         progress = rules.role_progress(members)
-        principal = self.principal
         if PERM_CLOSING_VIEW_ALL not in principal.permissions:
             progress, blockers = rules.own_duties(progress, blockers, members, principal.role_id)
 
-        stamp = await self.repository.stamp_of(root.id) if root.closing_record else None
+        stamp = await self.repository.stamp_of(root.id) if full and root.closing_record else None
         return {
             "ticket_id": root.id,
             "ticket_code": root.code,

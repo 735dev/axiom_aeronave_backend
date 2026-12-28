@@ -249,6 +249,8 @@ PERMISSION_CODES = {
     "invoices.view",
     "invoices.manage",
     "analytics.view",
+    "review.validate",
+    "reconciliation.view",
     "reconciliation.close",
     "audit.view",
     "audit.export",

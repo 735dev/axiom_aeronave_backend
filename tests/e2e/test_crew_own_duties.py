@@ -173,4 +173,4 @@ class TestOwnExpense:
     async def test_nor_an_expense_someone_else_opened(self, pilot, accounting):
         op = await make_operation(pilot)
         expense = await make_expense(accounting, op, amount=100)
-        assert (await patch(pilot, expense, payload={"amount": 1})).status_code == 403
+        assert (await patch(pilot, expense, payload={"amount": 1})).status_code == 404

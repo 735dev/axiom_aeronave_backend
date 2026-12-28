@@ -521,14 +521,14 @@ class TestScopeOfTheReport:
     async def test_a_viewer_of_operations_only_sees_no_expense_rows(self, new_account, admin):
         period, day = fresh_month()
         await dated_expense(admin, await make_operation(admin), day)
-        viewer, _, _ = await new_account(["analytics.view", "tickets.view.operation"])
+        viewer, _, _ = await new_account(["reconciliation.view", "tickets.view.operation"])
         rep = await report(viewer, period)
         assert rep["rows"] == [] and rep["differences"] == []
 
     async def test_a_viewer_of_expenses_sees_the_rows(self, new_account, admin):
         period, day = fresh_month()
         await dated_expense(admin, await make_operation(admin), day)
-        viewer, _, _ = await new_account(["analytics.view", "tickets.view.expense"])
+        viewer, _, _ = await new_account(["reconciliation.view", "tickets.view.expense"])
         assert len((await report(viewer, period))["rows"]) == 1
 
     async def test_the_close_is_not_narrowed_by_the_closers_view(self, new_account, admin):

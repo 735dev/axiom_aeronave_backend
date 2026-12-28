@@ -98,7 +98,7 @@
       "description": "Comprobantes leídos en espera de confirmación",
       "route": "/validacion",
       "icon": "review",
-      "menu_permission": "tickets.edit",
+      "menu_permission": "review.validate",
       "show_in_menu": true,
       "sort_order": 10,
       "is_system": true,
@@ -110,7 +110,7 @@
       "description": "Cruce entre gastos y comprobantes validados",
       "route": "/conciliacion",
       "icon": "scale",
-      "menu_permission": "analytics.view",
+      "menu_permission": "reconciliation.view",
       "show_in_menu": true,
       "sort_order": 11,
       "is_system": true,
@@ -166,6 +166,13 @@
     }
   ],
   "permissions": [
+    {
+      "module_code": "review",
+      "code": "review.validate",
+      "name": "Validar comprobantes leídos",
+      "description": "Revisar y aprobar los datos extraídos de comprobantes del ticket.",
+      "is_system": false
+    },
     {
       "code": "tickets.view",
       "name": "Ver tickets",
@@ -338,6 +345,12 @@
       "is_system": true
     },
     {
+      "code": "reconciliation.view",
+      "name": "Consultar conciliación financiera",
+      "module_code": "analytics",
+      "is_system": true
+    },
+    {
       "code": "reconciliation.close",
       "name": "Cerrar períodos de conciliación",
       "module_code": "analytics",
@@ -419,19 +432,13 @@
       "is_system": false,
       "sees_full_ticket": false,
       "permissions": [
-        "tickets.view",
-        "tickets.create",
-        "tickets.edit",
         "notifications.view",
         "tickets.sign",
         "operations.crew",
         "catalogs.view",
-        "analytics.view",
-        "clients.view",
         "persons.view",
         "persons.manage",
         "passengers.view",
-        "invoices.view",
         "calendar.view",
         "calendar.manage",
         "catalogs.airports.manage"
@@ -444,19 +451,13 @@
       "is_system": false,
       "sees_full_ticket": false,
       "permissions": [
-        "tickets.view",
-        "tickets.create",
-        "tickets.edit",
         "notifications.view",
         "tickets.sign",
         "operations.crew",
         "catalogs.view",
-        "analytics.view",
-        "clients.view",
         "persons.view",
         "persons.manage",
         "passengers.view",
-        "invoices.view",
         "calendar.view",
         "calendar.manage",
         "catalogs.airports.manage"
@@ -469,9 +470,6 @@
       "is_system": false,
       "sees_full_ticket": false,
       "permissions": [
-        "tickets.view",
-        "tickets.edit",
-        "tickets.status",
         "notifications.view",
         "tickets.sign",
         "calendar.view",
@@ -487,10 +485,6 @@
       "is_system": false,
       "sees_full_ticket": false,
       "permissions": [
-        "tickets.view",
-        "tickets.create",
-        "tickets.edit",
-        "tickets.status",
         "notifications.view",
         "operations.ground",
         "calendar.view",
@@ -504,13 +498,11 @@
       "is_system": false,
       "permissions": [
         "closing.view_all",
-        "tickets.view",
-        "tickets.edit",
-        "tickets.status",
         "notifications.view",
-        "catalogs.view",
         "analytics.view",
+        "reconciliation.view",
         "reconciliation.close",
+        "review.validate",
         "clients.view",
         "clients.manage",
         "persons.view",
@@ -535,6 +527,7 @@
         "tickets.decide_any",
         "notifications.view",
         "analytics.view",
+        "reconciliation.view",
         "tickets.sign",
         "clients.view",
         "clients.manage",
@@ -557,11 +550,7 @@
       "is_system": false,
       "sees_full_ticket": false,
       "permissions": [
-        "tickets.view",
-        "tickets.edit",
-        "tickets.status",
         "notifications.view",
-        "catalogs.view",
         "tickets.sign",
         "operations.avsec",
         "calendar.view",
@@ -570,14 +559,67 @@
     }
   ],
   "role_type_grants": {
+    "ground": [
+      "tickets.view.operation",
+      "tickets.view.technical_report",
+      "tickets.view.expense",
+      "tickets.create.expense",
+      "tickets.edit.operation",
+      "tickets.edit.expense"
+    ],
+    "avsec": [
+      "tickets.view.operation",
+      "tickets.view.technical_report",
+      "tickets.edit.operation",
+      "tickets.edit.technical_report"
+    ],
     "admin": [
-      "tickets.create.expense"
+      "tickets.create.expense",
+      "tickets.status.expense",
+      "tickets.view.operation",
+      "tickets.view.expense",
+      "tickets.view.technical_report",
+      "tickets.view.inac_permit",
+      "tickets.edit.operation",
+      "tickets.edit.expense",
+      "tickets.edit.inac_permit"
     ],
     "executive": [
       "tickets.create.operation"
     ],
     "maintenance": [
-      "tickets.edit.technical_report"
+      "tickets.edit.technical_report",
+      "tickets.view.operation",
+      "tickets.view.technical_report",
+      "tickets.view.hangar_incident",
+      "tickets.edit.operation",
+      "tickets.edit.hangar_incident"
+    ],
+    "pilot": [
+      "tickets.view.operation",
+      "tickets.view.technical_report",
+      "tickets.view.expense",
+      "tickets.view.inac_permit",
+      "tickets.create.technical_report",
+      "tickets.create.expense",
+      "tickets.create.inac_permit",
+      "tickets.edit.operation",
+      "tickets.edit.technical_report",
+      "tickets.edit.expense",
+      "tickets.edit.inac_permit"
+    ],
+    "copilot": [
+      "tickets.view.operation",
+      "tickets.view.technical_report",
+      "tickets.view.expense",
+      "tickets.view.inac_permit",
+      "tickets.create.technical_report",
+      "tickets.create.expense",
+      "tickets.create.inac_permit",
+      "tickets.edit.operation",
+      "tickets.edit.technical_report",
+      "tickets.edit.expense",
+      "tickets.edit.inac_permit"
     ]
   },
   "users": [
@@ -3733,6 +3775,7 @@
       "fields": [
         {
           "key": "scope",
+          "edit_permission": "operations.crew",
           "label": "Alcance",
           "type": "select",
           "required": true,
@@ -3742,6 +3785,7 @@
         },
         {
           "key": "submitted_at",
+          "step_code": "request",
           "label": "Fecha de solicitud",
           "type": "date",
           "required": false,
@@ -3750,6 +3794,8 @@
         },
         {
           "key": "navaid_paid",
+          "step_code": "payment",
+          "edit_permission": "reconciliation.close",
           "label": "¿Radioayuda pagada?",
           "type": "checkbox",
           "required": false,
@@ -3758,6 +3804,7 @@
         },
         {
           "key": "approval",
+          "step_code": "approval",
           "label": "Respuesta del INAC",
           "type": "file",
           "required": false,

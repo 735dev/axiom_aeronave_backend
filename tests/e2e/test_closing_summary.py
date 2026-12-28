@@ -151,14 +151,15 @@ class TestDutiesByRole:
 
 
 class TestExpensesAndTotals:
-    async def test_totals_equal_the_totals_endpoint_for_the_operation(self, ops, pilot):
+    async def test_totals_equal_the_totals_endpoint_for_the_operation(self, ops, pilot, accounting):
         op = await make_operation(ops)
         await make_expense(pilot, op, amount=100, currency="USD")
         await make_expense(pilot, op, amount=5000, currency="VES")
-        mine = (await closing(ops, op))["totals"]
-        other = await totals(ops, parent_id=op["id"])
+        mine = (await closing(accounting, op))["totals"]
+        other = await totals(accounting, parent_id=op["id"])
         assert mine == other
         assert sorted(c["currency"] for c in mine["by_currency"]) == ["USD", "VES"]
+        assert (await pilot.get(f"{API}/tickets/totals/?parent_id={op['id']}")).status_code == 403
 
     async def test_every_expense_is_listed_with_support_flag_and_base(self, ops, pilot):
         op = await make_operation(ops)
@@ -399,7 +400,7 @@ class TestSigners:
         op = await make_operation(ops)
         assert "data:image" not in (await ops.get(closing_url(op))).text
 
-    async def test_an_open_stamp_is_absent_and_a_closed_one_has_no_signer_to_act(self, ops):
+    async def test_an_open_stamp_is_absent_and_a_closed_one_has_no_signer_to_act(self, ops, accounting):
         op = await ready_operation(ops)
         assert (await closing(ops, op))["stamp"] is None
         await sign(ops, op)
@@ -407,6 +408,7 @@ class TestSigners:
 
         assert (await close_operation(ops, op)).status_code == 200
         body = await closing(ops, op)
-        assert body["stamp"] is not None
+        assert body["stamp"] is None
+        assert (await closing(accounting, op))["stamp"] is not None
         assert not any(x["can_sign"] for x in body["signers"])
         assert all(x["signed"] for x in body["signers"])

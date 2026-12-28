@@ -357,7 +357,12 @@ MAINTENANCE_BRIEFING_KEYS = frozenset({
     "aircraft", "aircraft_brand", "aircraft_model", "crew_inspection", "preflight_findings",
     "preflight_detail", "preflight_ata_chapter", "aircraft_reported", "failure_description",
 })
-REPORT_FINDING_KEYS = frozenset({"has_finding", "system", "ata_chapter", "ata_failure_code", "description", "observations"})
+AVSEC_BRIEFING_KEYS = frozenset({
+    "aircraft", "aircraft_brand", "aircraft_model", "date", "departure_time",
+    "fbo_processed", "fbo_name", "fbo_services", "passengers",
+    "passengers_adults", "passengers_minors", "passengers_seniors", "passenger_mode",
+})
+REPORT_FINDING_KEYS = frozenset({"has_finding", "system", "ata_chapter", "ata_failure_code", "description", "observations", "photo"})
 
 
 def visible_payload(
@@ -375,16 +380,22 @@ def visible_payload(
     A role that does not see the whole ticket keeps its own steps, the fields it may edit,
     the system fields that nobody types, and the flight briefing. Another role's answers stay out.
     """
+    fields = tuple(fields)
     hidden = {f.key for f in fields if f.view_permission and f.view_permission not in held}
+    scoped = False
     if not sees_full:
         own = own_steps or set()
         briefing = BRIEFING_KEYS
-        scoped = False
-        if type_code == "operation" and role_code in {"ground", "maintenance"}:
-            briefing = GROUND_BRIEFING_KEYS if role_code == "ground" else MAINTENANCE_BRIEFING_KEYS
+        operation_briefings = {
+            "ground": GROUND_BRIEFING_KEYS,
+            "maintenance": MAINTENANCE_BRIEFING_KEYS,
+            "avsec": AVSEC_BRIEFING_KEYS,
+        }
+        if type_code == "operation" and role_code in operation_briefings:
+            briefing = operation_briefings[role_code]
             scoped = True
-        elif type_code == "technical_report" and role_code == "maintenance":
-            briefing = REPORT_FINDING_KEYS
+        elif type_code == "technical_report" and role_code in {"maintenance", "avsec", "ground"}:
+            briefing = REPORT_FINDING_KEYS if role_code != "ground" else frozenset({"has_finding"})
             scoped = True
         for field in fields:
             if field.key in briefing:
@@ -392,12 +403,13 @@ def visible_payload(
             step = (getattr(field, "step_code", None) or "").strip()
             if step and step in own:
                 continue
-            if getattr(field, "edit_permission", None) and field.edit_permission in held:
+            if not scoped and getattr(field, "edit_permission", None) and field.edit_permission in held:
                 continue
             if not scoped and not step and not getattr(field, "edit_permission", None):
                 continue
             hidden.add(field.key)
-    return {k: v for k, v in payload.items() if k not in hidden}
+    defined = {field.key for field in fields}
+    return {k: v for k, v in payload.items() if k not in hidden and (not scoped or k in defined)}
 
 
 def missing_labels(errors: Mapping[str, str], labels: Mapping[str, str]) -> list[str]:

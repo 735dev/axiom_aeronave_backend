@@ -261,7 +261,7 @@ class TestCloseGuards:
 
 
 class TestStamp:
-    async def test_close_stamps_who_when_totals_files_and_folder(self, ops, pilot, accounting):
+    async def test_close_stamps_who_when_totals_files_and_folder(self, ops, pilot, accounting, general):
         await set_signature(ops)
         op = await ready_operation(ops)
         expense = await supported_expense(pilot, op, amount=100)
@@ -269,10 +269,10 @@ class TestStamp:
         await record_payment(accounting, expense)
         assert (await decide(accounting, expense, "verify")).status_code == 201
         await sign(ops, op)
-        before = await closing(ops, op)
+        before = await closing(general, op)
         r = await close_operation(ops, op)
         assert r.status_code == 200
-        stamp = (await get_ticket(ops, op))["closing"]
+        stamp = (await get_ticket(general, op))["closing"]
         # The seal's own signer is the last to sign: Gerencia General.
         assert stamp["signed_by"] == "Gerencia General"
         assert stamp["signed_role"] == "Gerencia General"
@@ -281,16 +281,18 @@ class TestStamp:
         assert stamp["totals"]["committed_base"] == expense["money"]["amount_base"]
         assert stamp["totals"] == before["totals"]
 
-    async def test_the_ticket_exposes_no_signature_image_but_the_summary_does(self, ops):
+    async def test_the_ticket_exposes_no_signature_image_but_the_summary_does(self, ops, general):
         await set_signature(ops)
         op = await closed_operation(ops)
-        assert "data:image" not in (await ops.get(ticket_url(op))).text
-        full = (await closing(ops, op))["stamp"]
+        assert "data:image" not in (await general.get(ticket_url(op))).text
+        full = (await closing(general, op))["stamp"]
         assert full["signature_url"].startswith("data:image/png;base64,")
+        assert (await get_ticket(ops, op))["closing"] is None
+        assert (await closing(ops, op))["stamp"] is None
 
-    async def test_the_seal_keeps_the_four_signatures_with_their_images(self, ops):
+    async def test_the_seal_keeps_the_four_signatures_with_their_images(self, ops, general):
         op = await closed_operation(ops)
-        stamp = (await closing(ops, op))["stamp"]
+        stamp = (await closing(general, op))["stamp"]
         signatures = stamp["signatures"]
         assert [x["step_code"] for x in signatures] == list(SIGNING_STEPS)
         assert [x["role_name"] for x in signatures] == [
@@ -302,14 +304,14 @@ class TestStamp:
         assert all(x["signature_url"].startswith("data:image/png;base64,") for x in signatures)
         assert all(x["user_name"] and x["signed_at"] and x["step_name"] for x in signatures)
 
-    async def test_the_ticket_carries_no_signature_rows_or_images(self, ops):
+    async def test_the_ticket_carries_no_signature_rows_or_images(self, ops, general):
         op = await closed_operation(ops)
-        text = (await ops.get(ticket_url(op))).text
+        text = (await general.get(ticket_url(op))).text
         assert "signatures" not in text and "data:image" not in text
 
-    async def test_the_summary_of_a_closed_operation_says_closed(self, ops):
+    async def test_the_summary_of_a_closed_operation_says_closed(self, ops, general):
         op = await closed_operation(ops)
-        body = await closing(ops, op)
+        body = await closing(general, op)
         assert body["closed"] is True and body["stamp"]["signed_by"]
 
     async def test_a_child_that_closes_gets_no_stamp(self, ops, pilot):
@@ -318,26 +320,26 @@ class TestStamp:
         await patch(ops, expense, status_code="verified")
         assert (await get_ticket(ops, expense))["closing"] is None
 
-    async def test_changing_the_profile_signature_afterwards_does_not_alter_the_seal(self, ops):
+    async def test_changing_the_profile_signature_afterwards_does_not_alter_the_seal(self, ops, general):
         op = await closed_operation(ops)
-        before = (await closing(ops, op))["stamp"]["signature_url"]
-        await set_signature(ops, jpeg_data_url())
-        assert (await closing(ops, op))["stamp"]["signature_url"] == before
-        await set_signature(ops)
+        before = (await closing(general, op))["stamp"]["signature_url"]
+        await set_signature(general, jpeg_data_url())
+        assert (await closing(general, op))["stamp"]["signature_url"] == before
+        await set_signature(general)
 
-    async def test_the_stamp_is_sealed_exactly_once(self, ops):
+    async def test_the_stamp_is_sealed_exactly_once(self, ops, general):
         op = await closed_operation(ops)
-        first = (await get_ticket(ops, op))["closing"]["signed_at"]
+        first = (await get_ticket(general, op))["closing"]["signed_at"]
         await patch(ops, op, title="otro")
-        assert (await get_ticket(ops, op))["closing"]["signed_at"] == first
+        assert (await get_ticket(general, op))["closing"]["signed_at"] == first
 
     async def test_the_close_leaves_a_status_change_in_the_history(self, ops):
         op = await closed_operation(ops)
         assert any(e["action"] == "status_change" for e in await history(ops, op))
 
-    async def test_the_stamp_survives_a_listing(self, ops):
+    async def test_the_stamp_survives_a_listing(self, ops, general):
         op = await closed_operation(ops)
-        rows = (await ops.get(f"{API}/tickets/?is_root=true&limit=100&open=false")).json()["data"]
+        rows = (await general.get(f"{API}/tickets/?is_root=true&limit=100&open=false")).json()["data"]
         row = next((r for r in rows if r["id"] == op["id"]), None)
         if row is not None:
             assert row["closing"]["signed_by"]
@@ -350,12 +352,12 @@ class TestImmutability:
         assert (await patch(admin, op, title="otro")).status_code == 409
         assert (await patch(admin, op, status_code="planned")).status_code == 409
 
-    async def test_the_body_cannot_rewrite_the_stamp(self, ops):
+    async def test_the_body_cannot_rewrite_the_stamp(self, ops, general):
         op = await closed_operation(ops)
-        stamp = (await get_ticket(ops, op))["closing"]
+        stamp = (await get_ticket(general, op))["closing"]
         r = await patch(ops, op, closing={**stamp, "signed_by": "Otro"})
         assert r.status_code in (409, 422)
-        assert (await get_ticket(ops, op))["closing"]["signed_by"] == stamp["signed_by"]
+        assert (await get_ticket(general, op))["closing"]["signed_by"] == stamp["signed_by"]
 
     async def test_signing_again_after_the_close_is_409_and_audited_as_denied(self, ops, admin):
         op = await closed_operation(ops)
@@ -384,24 +386,24 @@ class TestImmutability:
         )
         assert r.status_code == 409
 
-    async def test_closing_twice_is_409_and_keeps_one_stamp(self, ops):
+    async def test_closing_twice_is_409_and_keeps_one_stamp(self, ops, general):
         op = await closed_operation(ops)
         assert (await close_operation(ops, op)).status_code == 409
-        assert (await get_ticket(ops, op))["closing"]["signed_by"]
+        assert (await get_ticket(general, op))["closing"]["signed_by"]
 
-    async def test_two_concurrent_closes_seal_exactly_once(self, ops):
+    async def test_two_concurrent_closes_seal_exactly_once(self, ops, general):
         await set_signature(ops)
         op = await ready_operation(ops)
         await sign(ops, op)
         a, b = await asyncio.gather(close_operation(ops, op), close_operation(ops, op))
         assert sorted([a.status_code, b.status_code]) == [200, 409]
-        assert (await get_ticket(ops, op))["closing"]["signed_by"]
+        assert (await get_ticket(general, op))["closing"]["signed_by"]
 
-    async def test_a_decision_on_the_sealed_operation_leaves_the_stamp_alone(self, ops):
+    async def test_a_decision_on_the_sealed_operation_leaves_the_stamp_alone(self, ops, general):
         op = await closed_operation(ops)
-        stamp = (await get_ticket(ops, op))["closing"]
+        stamp = (await get_ticket(general, op))["closing"]
         await decide(ops, op, "planning", "pending")
-        assert (await get_ticket(ops, op))["closing"] == stamp
+        assert (await get_ticket(general, op))["closing"] == stamp
 
     async def test_a_closed_operation_summary_still_reads(self, ops):
         op = await closed_operation(ops)

@@ -34,19 +34,24 @@ class TestLogin:
         body = (await anon.login("piloto@transvalor.com")).json()
         assert sorted(body["permissions"]) == sorted(
             [
-                "tickets.view",
-                "tickets.create",
-                "tickets.edit",
+                "tickets.view.operation",
+                "tickets.view.technical_report",
+                "tickets.view.expense",
+                "tickets.view.inac_permit",
+                "tickets.create.expense",
+                "tickets.create.technical_report",
+                "tickets.create.inac_permit",
+                "tickets.edit.operation",
+                "tickets.edit.expense",
+                "tickets.edit.technical_report",
+                "tickets.edit.inac_permit",
                 "tickets.sign",
                 "notifications.view",
                 "operations.crew",
                 "catalogs.view",
-                "analytics.view",
-                "clients.view",
                 "persons.view",
                 "persons.manage",
                 "passengers.view",
-                "invoices.view",
                 "calendar.view",
                 "calendar.manage",
                 "catalogs.airports.manage",
@@ -125,7 +130,10 @@ class TestSession:
     async def test_me_returns_user_and_permissions(self, pilot):
         body = (await pilot.get(ME)).json()
         assert body["user"]["email"] == "piloto@transvalor.com"
-        assert "tickets.create" in body["permissions"]
+        assert "tickets.create.expense" in body["permissions"]
+        assert "tickets.create" not in body["permissions"]
+        assert "clients.view" not in body["permissions"]
+        assert "persons.view" in body["permissions"]
 
     async def test_garbage_token_401(self, make_api):
         assert (await make_api("not.a.jwt").get(ME)).status_code == 401

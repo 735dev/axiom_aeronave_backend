@@ -7,7 +7,7 @@ permission `tickets.edit.technical_report`); Administration "reconciles the peri
 import random
 
 from tests.e2e.attachments_support import child_of
-from tests.e2e.conftest import API
+from tests.e2e.conftest import API, activate, create_user, role_id
 from tests.e2e.tickets_support import FUTURE_DAY, make_operation, post_expense, ticket_url
 
 
@@ -82,3 +82,96 @@ class TestAdministrationReconcilesThePeriod:
         for api in (pilot, maintenance, ground):
             r = await api.post(f"{API}/reconciliation/close/", json={"period": "1949-04"})
             assert r.status_code == 403
+
+async def test_module_permissions_match_each_seeded_role(
+    admin, general, accounting, pilot, maintenance, ground, avsec, logged, uniq
+):
+    email = f"{uniq('copiloto')}@example.com"
+    user = await create_user(admin, email, await role_id(admin, "copilot"), aircraft_id="YV2323")
+    copilot, _ = await logged(email, await activate(admin, user["id"]))
+
+    operational = {"tickets", "notifications", "calendar"}
+    crew = operational | {"catalogs", "persons", "passengers"}
+    financial = operational | {"analytics", "reconciliation", "clients", "persons", "passengers"}
+    endpoints = {
+        "tickets": f"{API}/tickets/?limit=1",
+        "notifications": f"{API}/notifications/?limit=1",
+        "users": f"{API}/users/?limit=1",
+        "roles": f"{API}/roles/?limit=1",
+        "catalogs": f"{API}/catalogs/",
+        "analytics": f"{API}/tickets/totals/",
+        "audit": f"{API}/audit/?limit=1",
+        "passengers": f"{API}/passengers/search/?q=abc",
+        "review": f"{API}/attachments/pending/?limit=1",
+        "reconciliation": f"{API}/reconciliation/?period=2026-12",
+        "rules": f"{API}/rules/",
+        "clients": f"{API}/clients/?limit=1",
+        "persons": f"{API}/persons/?limit=1",
+        "calendar": f"{API}/calendar/",
+    }
+    expected = [
+        (admin, set(endpoints)),
+        (general, financial),
+        (accounting, financial | {"review"}),
+        (pilot, crew),
+        (copilot, crew),
+        (maintenance, operational | {"catalogs"}),
+        (ground, operational),
+        (avsec, operational),
+    ]
+    for api, allowed in expected:
+        me = (await api.get(f"{API}/auth/me/")).json()
+        held = set(me["permissions"])
+        modules = (await api.get(f"{API}/modules/")).json()
+        eligible = {
+            module["code"] for module in modules
+            if module["menu_permission"] in held
+            or any(code.startswith(module["menu_permission"] + ".") for code in held)
+        }
+        assert eligible == allowed, (me["user"]["role_code"], eligible, allowed)
+        for key, path in endpoints.items():
+            response = await api.get(path)
+            assert response.status_code == (200 if key in allowed else 403), (
+                me["user"]["role_code"], key, response.status_code, response.text
+            )
+
+    # Reference choices remain available in operational forms without opening Catalogs.
+    for api in (ground, avsec, accounting, general):
+        allowed = await api.get(f"{API}/catalog-items/?catalog=airports&is_active=true")
+        assert allowed.status_code == 200
+        assert (await api.get(f"{API}/catalog-items/?catalog=airports")).status_code == 403
+    assert (await maintenance.get(f"{API}/catalog-items/?catalog=expense_concepts")).status_code == 403
+    assert (await maintenance.get(f"{API}/catalog-items/?catalog=aircrafts")).status_code == 200
+
+
+async def test_receipt_validation_is_separate_from_ticket_editing(admin, accounting, pilot, maintenance, ground, avsec):
+    op = await make_operation(admin)
+    expense = (await post_expense(pilot, op, amount=100)).json()
+    reading = await pilot.post(ticket_url(expense, "extractions/"), json={
+        "fields": [{"key": "amount", "value": 100, "confidence": "high"}]
+    })
+    assert reading.status_code == 201, reading.text
+    path = ticket_url(expense, f"extractions/{reading.json()['id']}/validate/")
+    for api in (pilot, maintenance, ground, avsec):
+        assert (await api.post(path, json={})).status_code == 403
+        assert (await api.post(ticket_url(expense, "attachments/00000000-0000-0000-0000-000000000000/validate/"), json={})).status_code == 403
+    assert (await accounting.post(path, json={})).status_code == 200
+
+
+async def test_ground_and_avsec_only_read_work_tickets_in_their_scope(admin, pilot, ground, avsec):
+    from tests.e2e.test_clients import create_client
+
+    client = await create_client(admin)
+    op = await make_operation(admin, title="Cliente de prueba")
+    linked = await admin.patch(ticket_url(op), json={"client_id": client["id"]})
+    assert linked.status_code == 200
+    own_expense = (await post_expense(ground, op, amount=42)).json()
+    other_expense = (await post_expense(pilot, op, amount=23)).json()
+    for api in (ground, avsec):
+        detail = (await api.get(ticket_url(op))).json()
+        assert detail["client_name"] is None
+        assert detail["title"] != op["title"]
+        assert "origin" not in detail["payload"]
+        assert (await api.get(ticket_url(other_expense))).status_code == 404
+    assert (await ground.get(ticket_url(own_expense))).status_code == 200
+    assert (await avsec.get(ticket_url(own_expense))).status_code == 404

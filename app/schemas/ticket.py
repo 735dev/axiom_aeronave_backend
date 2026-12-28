@@ -19,6 +19,7 @@ from app.config.tickets import (
     COMMENT_MAX,
     MAX_RELATIONS,
     OBSERVATION_MAX,
+    PERM_CLOSING_VIEW_ALL,
     TITLE_MAX,
     Confidence,
     DecisionValue,
@@ -232,8 +233,18 @@ class TicketRead(BaseModel):
                 )
             )
         }
+        technical_only = not sees_full and role_code == "maintenance"
+        files = [
+            attachment for attachment in obj.attachments
+            if can_view_attachment(
+                attachment, held, role_code=role_code, type_code=ticket_type.code,
+                sees_full=sees_full,
+            )
+        ]
+        client_visible = sees_full or "passengers.view" in held
+        client = getattr(obj, "client", None) if client_visible else None
         money = None
-        if obj.amount is not None:
+        if obj.amount is not None and not technical_only:
             money = {
                 "amount": obj.amount,
                 "currency": obj.currency,
@@ -251,7 +262,7 @@ class TicketRead(BaseModel):
             "type_code": ticket_type.code,
             "type_name": ticket_type.name,
             "type_is_root": ticket_type.is_root,
-            "title": obj.title,
+            "title": ticket_type.name if not client_visible and ticket_type.code == "operation" else obj.title,
             "status_code": status.code,
             "status_name": status.name,
             "status_color": status.color,
@@ -273,9 +284,9 @@ class TicketRead(BaseModel):
             "closed_at": obj.closed_at,
             "accounting_date": obj.accounting_date,
             "aircraft_code": obj.aircraft_code,
-            "client_id": obj.client_id,
-            "client_name": obj.client.full_name if getattr(obj, "client", None) else None,
-            "client_code": obj.client.code if getattr(obj, "client", None) else None,
+            "client_id": obj.client_id if client_visible else None,
+            "client_name": client.full_name if client else None,
+            "client_code": client.code if client else None,
             "payload": visible_payload(
                 obj.payload or {},
                 ticket_type.fields,
@@ -291,20 +302,24 @@ class TicketRead(BaseModel):
                 for r in (obj.relations or [])
                 if not (
                     not sees_full
-                    and role_code in {"ground", "maintenance"}
+                    and role_code in {"ground", "maintenance", "avsec"}
                     and r["kind"] == RelationKind.AIRPORT.value
                 )
             ],
-            "decisions": obj.decisions,
+            "decisions": [
+                DecisionRead.model_validate(decision).model_copy(update={"observation": None})
+                if not sees_full and decision.step_code not in own_steps else decision
+                for decision in obj.decisions
+            ],
             "comments": obj.comments,
-            "rule_hits": obj.rule_hits or [],
-            "authorization": obj.authorization,
+            "rule_hits": [] if technical_only else obj.rule_hits or [],
+            "authorization": None if technical_only else obj.authorization,
             "closing": (
                 ClosingStampRead.from_record(obj.closing_record)
-                if getattr(obj, "closing_record", None)
+                if {"reconciliation.view", PERM_CLOSING_VIEW_ALL} <= held and getattr(obj, "closing_record", None)
                 else None
             ),
-            "attachments": obj.attachments_count,
-            "files": [AttachmentRead.model_validate(a) for a in obj.attachments if can_view_attachment(a, held)],
-            "children_count": obj.children_count,
+            "attachments": len(files),
+            "files": [AttachmentRead.model_validate(a) for a in files],
+            "children_count": obj.children_count if sees_full else 0,
         }

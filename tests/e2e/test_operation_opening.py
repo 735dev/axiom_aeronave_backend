@@ -74,6 +74,13 @@ class TestWhoCloses:
         op = await make_operation(pilot)
         assert (await patch(pilot, op, status_code="cancelled")).status_code == 403
 
+    async def test_administration_cannot_cancel_an_operation(self, accounting, general):
+        op = await make_operation(general)
+        refused = await patch(accounting, op, status_code="cancelled")
+        assert refused.status_code == 403
+        assert "Gerencia General" in refused.json()["detail"]
+        assert (await get_ticket(accounting, op))["status_code"] == "planned"
+
     async def test_general_management_can_cancel(self, general):
         op = await make_operation(general)
         cancelled = await patch(general, op, status_code="cancelled")

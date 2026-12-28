@@ -70,20 +70,30 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         catalog = applied.get("catalog")
         if catalog is not None and catalog not in CATALOG_KEYS:
             raise AdminError("validation", "El catálogo indicado no existe.", field="catalog")
-        if not self._airports_only():
-            return applied
-
         active = applied.get("is_active")
-        if catalog not in {None, "airports"}:
-            # Existing form dropdowns request one explicit catalogue with active items only.
-            # Full management listings and record details belong to the airport catalog.
-            if active is not True:
-                raise TicketError("forbidden", "La tripulación solo administra el catálogo de aeropuertos.")
-            return {"catalog": catalog, "is_active": True}
-        allowed: dict[str, Any] = {"catalog": "airports"}
-        if active is not None:
-            allowed["is_active"] = active
-        return allowed
+        if self._airports_only():
+            if catalog not in {None, "airports"}:
+                # The form dropdowns request one explicit catalogue with active items only.
+                if active is not True:
+                    raise TicketError("forbidden", "La tripulación solo administra el catálogo de aeropuertos.")
+                return {"catalog": catalog, "is_active": True}
+            allowed: dict[str, Any] = {"catalog": "airports"}
+            if active is not None:
+                allowed["is_active"] = active
+            return allowed
+        if self._aircraft_only():
+            fleet_catalogs = {"aircrafts", "aircraft_brands", "aircraft_models", SHEETS_CATALOG, "aircraft_statuses"}
+            if catalog is None:
+                # The default list opens the fleet. Item reads and updates must
+                # also reach the sheets that hold each aircraft's condition.
+                return {**applied, "catalog": sorted(fleet_catalogs) if filters is None else "aircrafts"}
+            if catalog not in fleet_catalogs:
+                if active is not True:
+                    raise TicketError("forbidden", "Mantenimiento solo administra el catálogo de aeronaves.")
+                return {"catalog": catalog, "is_active": True}
+        if not {"catalogs.view", "catalogs.manage"} & self.principal.permissions:
+            return {**applied, "is_active": True}
+        return applied
 
     async def user_options(self, role_code: str) -> list[dict[str, str]]:
         return [

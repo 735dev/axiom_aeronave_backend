@@ -162,8 +162,8 @@ class TestPermission:
     async def test_anonymous_gets_401(self, anon):
         assert (await export(anon, "2020-05")).status_code == 401
 
-    async def test_operations_may_export_it_holds_analytics(self, ops):
-        assert (await export(ops, "2020-05")).status_code == 200
+    async def test_operations_cannot_export_the_financial_reconciliation(self, ops):
+        assert (await export(ops, "2020-05")).status_code == 403
 
     async def test_a_forbidden_export_leaves_no_event(self, new_account, admin):
         pilot, _, _ = await new_account(["tickets.view"])

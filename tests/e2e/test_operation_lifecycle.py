@@ -174,14 +174,12 @@ async def test_real_operation_lifecycle(
         )
     )  # passenger document, direct expense, and payment receipts
     assert (await post_expense(accounting, op)).status_code == 409
-    assert (
-        await pilot.get(
-            ticket_url(
-                expenses[0],
-                f"attachments/{(await associate_read(pilot, expenses[0]))['id']}/download/",
-            )
-        )
-    ).status_code == 200
+    # The pilot can retrieve the receipt they submitted, while the
+    # administrative expense stays within the accounting role's scope.
+    assert (await pilot.get(ticket_url(expenses[0], "attachments/"))).status_code == 404
+    assert (await pilot.get(ticket_url(direct, f"attachments/{receipt['id']}/download/"))).status_code == 200
+    administrative_file = await associate_read(accounting, expenses[0])
+    assert (await accounting.get(ticket_url(expenses[0], f"attachments/{administrative_file['id']}/download/"))).status_code == 200
 
 
 async def associate_read(api, expense):

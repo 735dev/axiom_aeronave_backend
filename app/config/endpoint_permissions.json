@@ -157,7 +157,7 @@
   },
   "GET /api/v1/catalog-items/": {
     "access": "authenticated",
-    "description": "Catalog listings and active reference options used by form dropdowns."
+    "description": "Management listings require catalog access; authenticated users can read active options of a named catalog."
   },
   "GET /api/v1/catalog-items/{id}/": {
     "access": "authenticated",
@@ -284,10 +284,9 @@
   "POST /api/v1/tickets/{id}/extractions/{extraction_id}/validate/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "review.validate"
     ],
-    "description": "Review gate enforced in the service.",
-    "prefix_match": true
+    "description": "Review gate enforced in the service."
   },
   "GET /api/v1/ticket-types/": {
     "access": "permission",
@@ -401,10 +400,9 @@
   "POST /api/v1/tickets/{id}/attachments/{file_id}/validate/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "review.validate"
     ],
-    "description": "Review gate of the reading of one file, enforced in the service.",
-    "prefix_match": true
+    "description": "Review gate of the reading of one file, enforced in the service."
   },
   "DELETE /api/v1/tickets/{id}/attachments/{file_id}/": {
     "access": "permission",
@@ -427,10 +425,9 @@
   "GET /api/v1/attachments/pending/": {
     "access": "permission",
     "permissions": [
-      "tickets.edit"
+      "review.validate"
     ],
-    "description": "Validation queue, scoped in the query to viewable tickets.",
-    "prefix_match": true
+    "description": "Validation queue, scoped in the query to viewable tickets."
   },
   "GET /api/v1/notifications/": {
     "access": "permission",
@@ -519,7 +516,7 @@
   "GET /api/v1/clients/": {
     "access": "permission",
     "permissions": ["clients.view"],
-    "description": "Client directory. Operaciones can read it to attach a client to an operation."
+    "description": "Client directory for Gerencia General and Administración."
   },
   "POST /api/v1/clients/": {
     "access": "permission",
@@ -579,14 +576,16 @@
   "GET /api/v1/reconciliation/": {
     "access": "permission",
     "permissions": [
-      "analytics.view"
+      "reconciliation.view",
+      "reconciliation.close"
     ],
     "description": "Report of a month over the tickets the caller may view."
   },
   "GET /api/v1/reconciliation/periods/": {
     "access": "permission",
     "permissions": [
-      "analytics.view"
+      "reconciliation.view",
+      "reconciliation.close"
     ],
     "description": "Closed periods."
   },
@@ -607,14 +606,16 @@
   "POST /api/v1/reconciliation/export/": {
     "access": "permission",
     "permissions": [
-      "analytics.view"
+      "reconciliation.view",
+      "reconciliation.close"
     ],
     "description": "Leaves the record of an export built by the client."
   },
   "GET /api/v1/reconciliation/export/": {
     "access": "permission",
     "permissions": [
-      "analytics.view"
+      "reconciliation.view",
+      "reconciliation.close"
     ],
     "description": "CSV of the month, formula-injection safe."
   },

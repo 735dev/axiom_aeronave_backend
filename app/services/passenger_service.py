@@ -99,6 +99,8 @@ class PassengerService(ProjectService[Ticket]):
             raise TicketError(
                 "forbidden", "No tienes permiso para ver el personal de esta operación."
             )
+        if self.principal.role_code == "admin":
+            raise TicketError("forbidden", "Administración puede consultar el manifiesto. Gerencia y la tripulación registran el vuelo.")
         payload = ticket.payload or {}
         existing = await self.repository.manifest(ticket.id)
         management_preflight = self.principal.role_code == "executive" and can_correct(
