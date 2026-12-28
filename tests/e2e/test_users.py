@@ -196,6 +196,27 @@ class TestUsers:
         me = (await admin.get(f"{API}/auth/me/")).json()["user"]
         assert (await admin.post(f"{API}/users/{me['id']}/reset-password/")).status_code == 422
 
+    async def test_cannot_reset_the_password_of_someone_with_more_permissions(self, admin, uniq):
+        """Whoever issues a password could use it to enter as that person."""
+        manager_role = await create_role(
+            admin, uniq("Gestor"), ["users.view", "users.manage", "notifications.view"]
+        )
+        manager = await create_user(admin, f"{uniq('m')}@example.com", manager_role["id"])
+        api = Api(admin.app)
+        session = await api.login(manager["email"], await activate(admin, manager["id"]))
+        api = api.as_token(session.json()["token"])
+
+        boss = (await admin.get(f"{API}/auth/me/")).json()["user"]
+        refused = await api.post(f"{API}/users/{boss['id']}/reset-password/")
+        assert refused.status_code in (403, 422), refused.text
+        assert "temporary_password" not in refused.text
+        # The session of the superuser is still open: nothing was changed.
+        assert (await admin.get(f"{API}/auth/me/")).status_code == 200
+
+        small_role = await create_role(admin, uniq("Lector"), ["notifications.view"])
+        peer = await create_user(admin, f"{uniq('p')}@example.com", small_role["id"])
+        assert (await api.post(f"{API}/users/{peer['id']}/reset-password/")).status_code == 200
+
     async def test_last_superuser_cannot_be_deactivated_or_demoted(self, admin, uniq):
         sid = await role_id(admin, "superuser")
         # a second superuser performs the actions on the first one

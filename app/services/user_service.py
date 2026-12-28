@@ -16,7 +16,11 @@ from app.repositories.user import UserRepository
 from app.services.base import ProjectService
 from app.services.bulk_import import BulkImportMixin
 from app.utils.bulk_import import RowPlan
-from app.utils.effective_permissions import EffectivePermission, effective_breakdown
+from app.utils.effective_permissions import (
+    EffectivePermission,
+    effective_breakdown,
+    effective_codes,
+)
 from app.utils.passwords import generate_temporary_password, generate_unusable_password
 
 SELF_CHANGE_MESSAGE = "No puedes modificar tu propio rol, estado ni excepciones de permisos."
@@ -283,6 +287,13 @@ class UserService(BulkImportMixin, ProjectService[AppUser]):
         if user.id == self.principal.user_id:
             raise AdminError(
                 "privilege", "Para cambiar tu propia contraseña usa tu perfil.", field="id"
+            )
+        # Whoever issues the password can use it: it must not open an account that does more.
+        if not effective_codes(user) <= self.principal.permissions:
+            raise AdminError(
+                "privilege",
+                "No puedes restablecer la contraseña de alguien con permisos que tú no tienes.",
+                field="id",
             )
         temporary = generate_temporary_password()
         await self.repository.set_password(user, hash_password(temporary), must_change=True)
