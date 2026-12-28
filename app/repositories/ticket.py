@@ -16,6 +16,8 @@ from app.config.tickets import (
     DECISION_LABELS,
     TICKET_CODE_PREFIX,
 )
+from app.models.access import AppUser, Role
+from app.models.attachment import TicketAttachment
 from app.models.passenger import TicketPassenger
 from app.models.ticket import (
     Ticket,
@@ -151,6 +153,37 @@ class TicketRepository(AuditedRepository[Ticket]):
         if lock:
             query = query.with_for_update(of=Ticket)
         return list((await self.session.execute(query.order_by(Ticket.code))).scalars().all())
+
+    async def passenger_birth_dates(self, ticket_id: Any) -> list[Any]:
+        query = select(TicketPassenger.birth_date).where(TicketPassenger.ticket_id == ticket_id)
+        return list((await self.session.execute(query)).scalars())
+
+    async def files_by_field(self, ticket_ids: list[Any]) -> dict[str | None, int]:
+        """How many live attachments those tickets hold, by form field."""
+        query = (
+            select(TicketAttachment.field_key, func.count())
+            .where(
+                TicketAttachment.ticket_id.in_(ticket_ids),
+                TicketAttachment.deleted_at.is_(None),
+            )
+            .group_by(TicketAttachment.field_key)
+        )
+        return {key: int(count) for key, count in (await self.session.execute(query)).all()}
+
+    async def active_user_named(self, full_name: str, role_code: str) -> AppUser | None:
+        query = (
+            select(AppUser)
+            .join(Role, Role.id == AppUser.role_id)
+            .where(
+                AppUser.is_active.is_(True),
+                AppUser.full_name == full_name,
+                Role.code == role_code,
+            )
+        )
+        return (await self.session.execute(query)).scalars().first()
+
+    async def user(self, user_id: Any) -> AppUser | None:
+        return await self.session.get(AppUser, user_id)
 
     async def manifest_has_pending_confirmation(self, ticket_id: Any) -> bool:
         query = (

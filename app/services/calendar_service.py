@@ -88,15 +88,7 @@ class CalendarService:
             )
         if not unique:
             return []
-        rows = (
-            (
-                await self.repository.session.execute(
-                    select(AppUser).where(AppUser.id.in_(unique), AppUser.is_active.is_(True))
-                )
-            )
-            .scalars()
-            .all()
-        )
+        rows = await self.repository.active_users(unique)
         found = {row.id: row for row in rows}
         if any(item not in found for item in unique):
             raise AdminError(
@@ -303,18 +295,7 @@ class CalendarService:
         return found
 
     async def people(self) -> list[dict]:
-        rows = (
-            (
-                await self.repository.session.execute(
-                    select(AppUser)
-                    .where(AppUser.is_active.is_(True))
-                    .order_by(AppUser.full_name, AppUser.id)
-                    .limit(500)
-                )
-            )
-            .scalars()
-            .all()
-        )
+        rows = await self.repository.assignable_users()
         return [
             {"id": row.id, "full_name": row.full_name, "role_name": row.role_name} for row in rows
         ]
@@ -341,7 +322,7 @@ class CalendarService:
         self._assign(event, await self._users(data.get("assignee_ids") or []))
         self.repository.add(event)
         await self.repository.flush()
-        await self.repository.session.refresh(event)
+        await self.repository.refresh(event)
         if blocks:
             await self.airworthiness.sync_tail(tail)
         return (await self._with_duties([event]))[0]
@@ -397,7 +378,7 @@ class CalendarService:
             )
             await self._validate_aircraft(event.aircraft_code)
         await self.repository.flush()
-        await self.repository.session.refresh(event)
+        await self.repository.refresh(event)
         for tail in {previous_tail, event.aircraft_code if event.blocks_aircraft else None} - {
             None
         }:
@@ -436,7 +417,7 @@ class CalendarService:
                 continue
             ticket = None
             if event.ticket_id is not None:
-                ticket = await self.repository.session.get(Ticket, event.ticket_id)
+                ticket = await self.repository.ticket(event.ticket_id)
             when = _aware(event.starts_at).strftime("%d-%m-%Y %H:%M")
             body = event.notes.strip() if event.notes else f"{event.title} · {when}"
             await self.notifications.notify(

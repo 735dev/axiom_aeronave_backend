@@ -66,3 +66,13 @@ class InvoiceRepository:
 
     async def flush(self) -> None:
         await self.session.flush()
+
+    async def refresh(self, invoice: Invoice) -> None:
+        await self.session.refresh(invoice)
+
+    async def delete_line(self, line: InvoiceTicket) -> None:
+        await self.session.delete(line)
+
+    def forget(self, invoice: Invoice) -> None:
+        """Drop it from the session so the next read comes from the database."""
+        self.session.expunge(invoice)

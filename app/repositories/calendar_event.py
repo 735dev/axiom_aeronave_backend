@@ -7,7 +7,9 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from app.models.access import AppUser
 from app.models.calendar_event import CalendarEvent
+from app.models.ticket import Ticket
 
 
 class CalendarEventRepository:
@@ -60,3 +62,23 @@ class CalendarEventRepository:
 
     async def flush(self) -> None:
         await self.session.flush()
+
+    async def refresh(self, event: CalendarEvent) -> None:
+        await self.session.refresh(event)
+
+    async def active_users(self, ids: list[UUID]) -> list[AppUser]:
+        query = select(AppUser).where(AppUser.id.in_(ids), AppUser.is_active.is_(True))
+        return list((await self.session.execute(query)).scalars().all())
+
+    async def assignable_users(self) -> list[AppUser]:
+        query = (
+            select(AppUser)
+            .where(AppUser.is_active.is_(True))
+            .order_by(AppUser.full_name, AppUser.id)
+            .limit(500)
+        )
+        return list((await self.session.execute(query)).scalars().all())
+
+    async def ticket(self, ticket_id: UUID) -> Ticket | None:
+        """The linked flight, unscoped: the reminder runs without a signed-in user."""
+        return await self.session.get(Ticket, ticket_id)

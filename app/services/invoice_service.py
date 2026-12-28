@@ -81,7 +81,7 @@ class InvoiceService:
         )
         self.repository.add(invoice)
         await self.repository.flush()
-        await self.repository.session.refresh(invoice)
+        await self.repository.refresh(invoice)
         stored = await self.repository.get(invoice.id)
         return self._read(stored if stored is not None else invoice)
 
@@ -122,9 +122,9 @@ class InvoiceService:
                 field="ticket_id",
             )
         invoice.lines.remove(target)
-        await self.repository.session.delete(target)
+        await self.repository.delete_line(target)
         await self.repository.flush()
-        self.repository.session.expunge(invoice)
+        self.repository.forget(invoice)
         stored = await self.repository.get(invoice.id)
         if stored is None:
             raise AdminError("not_found", "La factura no existe.")

@@ -14,7 +14,6 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
-from sqlalchemy import func, select
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.config.settings import get_settings
@@ -51,9 +50,7 @@ from app.config.tickets import (
 from app.exceptions.tickets import TicketError
 from app.services.signature_store import STORAGE_DOWN, SignatureArchiveError, read_for_seal
 from app.integrations.receipt_reader import ReadHints
-from app.models.access import AppUser, Role
-from app.models.attachment import TicketAttachment
-from app.models.passenger import TicketPassenger
+from app.models.access import AppUser
 from app.models.calendar_event import CalendarEvent, CalendarEventAssignee
 from app.models.ticket import Ticket, TicketExtraction, TicketType, TicketTypeStatus
 from app.repositories.calendar_event import CalendarEventRepository
@@ -799,17 +796,11 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
 
     async def _exclusive_people(self, ticket: Ticket, payload: dict[str, Any]) -> None:
         """The named list is who flies. Saving the form does not erase it or cap it."""
-        births = list(
-            (
-                await self.repository.session.execute(
-                    select(TicketPassenger.birth_date).where(TicketPassenger.ticket_id == ticket.id)
-                )
-            ).scalars()
-        )
+        births = await self.repository.passenger_birth_dates(ticket.id)
         if not births:
             return
         payload["passenger_mode"] = MODE_PEOPLE
-        write_people_counts(payload, list(births), flight_day(payload))
+        write_people_counts(payload, births, flight_day(payload))
 
     async def _guard_seats(self, ticket_type: TicketType, payload: dict[str, Any]) -> None:
         """The age-group total cannot pass the passenger seats on the sheet."""
@@ -829,16 +820,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
     async def _named_crew(self, name: Any, role_code: str) -> AppUser | None:
         if not isinstance(name, str) or not name.strip():
             return None
-        query = (
-            select(AppUser)
-            .join(Role, Role.id == AppUser.role_id)
-            .where(
-                AppUser.is_active.is_(True),
-                AppUser.full_name == name.strip(),
-                Role.code == role_code,
-            )
-        )
-        return (await self.repository.session.execute(query)).scalars().first()
+        return await self.repository.active_user_named(name.strip(), role_code)
 
     async def _link_flight(self, ticket: Ticket, type_code: str) -> None:
         """The operation is one calendar event, with the captain as responsible."""
@@ -866,7 +848,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 seen.add(user.id)
                 people.append(user)
         if ticket.assigned_user_id is not None and ticket.assigned_user_id not in seen:
-            extra = await self.repository.session.get(AppUser, ticket.assigned_user_id)
+            extra = await self.repository.user(ticket.assigned_user_id)
             if extra is not None and extra.is_active:
                 people.append(extra)
         calendar = CalendarEventRepository(self.repository.session)
@@ -2531,32 +2513,12 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
 
     async def _permit_file_counts(self, ticket_id: UUID) -> tuple[int, int, bool]:
         """`(animal permits, INAC attachments, whether a child INAC permit exists)`."""
-        rows = (
-            await self.repository.session.execute(
-                select(TicketAttachment.field_key, func.count())
-                .where(
-                    TicketAttachment.ticket_id == ticket_id,
-                    TicketAttachment.deleted_at.is_(None),
-                )
-                .group_by(TicketAttachment.field_key)
-            )
-        ).all()
-        by_field = {key: int(count) for key, count in rows}
+        by_field = await self.repository.files_by_field([ticket_id])
         children = await self.repository.children_of(ticket_id, INAC_CHILD_TYPE)
         inac = by_field.get(INAC_ATTACHMENT_FIELD, 0)
         if children:
-            child_files = (
-                await self.repository.session.execute(
-                    select(func.count())
-                    .select_from(TicketAttachment)
-                    .where(
-                        TicketAttachment.ticket_id.in_([child.id for child in children]),
-                        TicketAttachment.deleted_at.is_(None),
-                        TicketAttachment.field_key == INAC_CHILD_FIELD,
-                    )
-                )
-            ).scalar_one()
-            inac += int(child_files)
+            child_files = await self.repository.files_by_field([child.id for child in children])
+            inac += child_files.get(INAC_CHILD_FIELD, 0)
         return by_field.get(ANIMAL_PERMIT_FIELD, 0), inac, bool(children)
 
     async def _reject_operation_documents(
