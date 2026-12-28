@@ -87,6 +87,7 @@ from app.utils.crew_link import (
     foreign_fields,
     shares_operational_step,
 )
+from app.utils.effective_permissions import effective_codes
 from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
 from app.utils.fixed_expenses import concepts_to_register, fixed_price
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
@@ -157,7 +158,7 @@ from app.utils.rules_engine import (
 )
 from app.schemas.audit import AuditEventRead
 from app.utils.principal import Principal
-from app.utils.ticket_access import can_correct, can_create, can_edit, can_status
+from app.utils.ticket_access import can_correct, can_create, can_edit, can_status, can_view
 from app.utils.ticket_payload import (
     STEP_GRANT_PREFIX,
     PayloadResult,
@@ -1261,6 +1262,26 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             raise TicketError(
                 "validation", "El responsable puntual no es válido.", "assigned_user_id"
             )
+
+    async def read(self, id) -> Ticket:  # noqa: A002
+        """One ticket, with whether its responsible person or role can open it."""
+        ticket = await self._scoped(id)
+        ticket.assignee_can_view = await self._assignee_can_view(ticket)
+        return ticket
+
+    async def _assignee_can_view(self, ticket: Ticket) -> bool | None:
+        """None when nobody is responsible. The person wins over the role, as in the list."""
+        if ticket.assigned_user_id is not None:
+            user = await self.users.get(ticket.assigned_user_id)
+            if user is None:
+                return None
+            return user.is_active and can_view(effective_codes(user), ticket.type.code)
+        if ticket.assigned_role_id is not None:
+            role = await self.roles.get(ticket.assigned_role_id)
+            if role is None:
+                return None
+            return role.is_active and can_view(frozenset(role.permission_codes), ticket.type.code)
+        return None
 
     # ------------------------------------------------------------------ rules
 

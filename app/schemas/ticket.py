@@ -185,6 +185,8 @@ class TicketRead(BaseModel):
     assigned_role_name: str | None = None
     assigned_user_id: UUID | None = None
     assigned_user_name: str | None = None
+    # Only in the detail, for roles that read the whole ticket. None: not evaluated.
+    assignee_can_view: bool | None = None
     created_by: str
     created_by_id: UUID | None = None
     created_at: datetime
@@ -284,6 +286,7 @@ class TicketRead(BaseModel):
             "assigned_role_name": obj.assigned_role_name,
             "assigned_user_id": obj.assigned_user_id,
             "assigned_user_name": obj.assigned_user_name,
+            "assignee_can_view": getattr(obj, "assignee_can_view", None) if sees_full else None,
             "created_by": obj.created_by_name,
             "created_by_id": obj.created_by_id,
             "created_at": obj.created_at,

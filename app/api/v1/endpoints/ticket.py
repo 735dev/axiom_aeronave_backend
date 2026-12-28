@@ -78,7 +78,7 @@ class TicketController(ContractController):
 
     @router.get("/{id}/", response_model=TicketRead, summary="A ticket")
     async def retrieve(self, id: UUID):
-        return await super().retrieve(id)
+        return self.format_response(await self.service.read(id))
 
     @router.post("/", response_model=TicketRead, status_code=status.HTTP_201_CREATED)
     async def create(self, data: TicketCreate):
