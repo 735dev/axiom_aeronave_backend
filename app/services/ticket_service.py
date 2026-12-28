@@ -192,6 +192,7 @@ def _busy_window(
     }
 
 
+HANGAR_INCIDENT_CODE = "hangar_incident"
 NO_EDIT_MESSAGE = "No tienes permiso para editar este tipo de registro."
 NO_STATUS_MESSAGE = "No tienes permiso para cambiar el estado de este tipo de registro."
 OPERATION_STATUS_MESSAGE = "Gerencia General gestiona los estados de la operación."
@@ -1652,7 +1653,11 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         own_expense = (
             ticket_type.code == "expense" and ticket.created_by_id == self.principal.user_id
         )
-        own_duties_only = (not manages_ticket or administration_duties) and not own_expense
+        # Its fields belong to no step: whoever may edit the incident corrects all of them.
+        hangar_incident = ticket_type.code == HANGAR_INCIDENT_CODE
+        own_duties_only = (not manages_ticket or administration_duties) and not (
+            own_expense or hangar_incident
+        )
         changed: set[str] = set()
 
         values: dict[str, Any] = {}
@@ -1886,7 +1891,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if ticket_type.code == OPERATION_TYPE_CODE:
             await self._exclusive_people(ticket, merged)
             await self._guard_seats(ticket_type, merged)
-            if "service_type" in checked.changed or "regime" in checked.changed:
+            if {"service_type", "regime", "dangerous_goods"} & set(checked.changed):
                 manifest = await TicketPassengerRepository(self.repository.session).manifest(
                     ticket.id
                 )

@@ -244,6 +244,7 @@ PERMISSION_CODES = {
     "catalogs.manage",
     "catalogs.airports.manage",
     "catalogs.aircrafts.manage",
+    "catalogs.suppliers.manage",
     "calendar.view",
     "calendar.manage",
     "invoices.view",

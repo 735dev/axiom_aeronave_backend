@@ -5,17 +5,18 @@ from datetime import datetime
 from app.utils.person_identity import manifest_issue
 from app.utils.reservation import aircraft_spans, overlaps
 from app.utils.route_order import route_order_problem
-from app.utils.service_rules import service_problem
+from app.utils.service_rules import MIXED_DANGEROUS, MIXED_LOAD, service_problem
 
 
-def test_people_and_cargo_do_not_share_a_flight():
-    mixed = (
+def test_people_and_cargo_share_a_flight_only_in_rav_91_without_dangerous_goods():
+    both = {"service_type": ["passengers", "cargo"]}
+    assert service_problem({**both, "regime": "rav_135"}) == ("service_type", MIXED_LOAD)
+    assert service_problem(both) == ("service_type", MIXED_LOAD)
+    assert service_problem({**both, "regime": "rav_91"}) is None
+    assert service_problem({**both, "regime": "rav_91", "dangerous_goods": False}) is None
+    assert service_problem({**both, "regime": "rav_91", "dangerous_goods": True}) == (
         "service_type",
-        "Personas y carga no van en el mismo vuelo.",
-    )
-    assert service_problem({"regime": "rav_135", "service_type": ["passengers", "cargo"]}) == mixed
-    assert (
-        service_problem({"regime": "rav_91", "service_type": ["passengers", "cargo_mail"]}) == mixed
+        MIXED_DANGEROUS,
     )
     assert service_problem({"regime": "rav_91", "service_type": ["passengers", "mail"]}) is None
     assert service_problem(

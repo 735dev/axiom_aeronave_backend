@@ -415,6 +415,12 @@
       "name": "Gestionar disponibilidad de aeronaves",
       "module_code": "catalogs",
       "is_system": true
+    },
+    {
+      "code": "catalogs.suppliers.manage",
+      "name": "Agregar y corregir proveedores",
+      "module_code": "catalogs",
+      "is_system": true
     }
   ],
   "roles": [
@@ -511,7 +517,8 @@
         "invoices.view",
         "invoices.manage",
         "calendar.view",
-        "calendar.manage"
+        "calendar.manage",
+        "catalogs.suppliers.manage"
       ]
     },
     {
@@ -592,6 +599,7 @@
       "tickets.view.operation",
       "tickets.view.technical_report",
       "tickets.view.hangar_incident",
+      "tickets.create.hangar_incident",
       "tickets.edit.operation",
       "tickets.edit.hangar_incident"
     ],
@@ -1304,7 +1312,7 @@
               "label": "Animales vivos"
             }
           ],
-          "help": "Personas no va con carga ni con carga y correo. Cosas es el equipaje de las personas. El régimen filtra lo que se puede marcar: RAV 91 lleva personas, cosas, carga y animales vivos; RAV 135 suma correo, carga y correo, servicios especiales, ambulancia y valores. El detalle de un servicio especial va en observaciones. Ida y vuelta es el mismo cliente; si cambia el cliente, es otro ticket.",
+          "help": "En RAV 91 pueden ir personas y carga juntas, salvo mercancía peligrosa; en RAV 135 van en vuelos separados. Cosas es el equipaje de las personas. El régimen filtra lo que se puede marcar: RAV 91 lleva personas, cosas, carga y animales vivos; RAV 135 suma correo, carga y correo, servicios especiales, ambulancia y valores. El detalle de un servicio especial va en observaciones. Ida y vuelta es el mismo cliente; si cambia el cliente, es otro ticket.",
           "edit_permission": "operations.request",
           "sort_order": 7
         },

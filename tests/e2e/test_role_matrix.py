@@ -59,7 +59,10 @@ class TestMaintenanceAnswersTechnicalReports:
         me = (await maintenance.get(f"{API}/auth/me/")).json()
         held = set(me["permissions"])
         assert "tickets.edit.technical_report" in held
-        assert not {p for p in held if p.startswith("tickets.create.")}
+        # Its only ticket to open is the hangar incident (client answer, 28 Dec 2026).
+        assert {p for p in held if p.startswith("tickets.create.")} == {
+            "tickets.create.hangar_incident"
+        }
 
 
 class TestAdministrationReconcilesThePeriod:

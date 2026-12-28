@@ -46,6 +46,12 @@ def returned_to_service(before: str | None, after: str | None) -> bool:
     return sheet_status(after) == OPERATIONAL
 
 
+COMPLETE_PERMISSIONS = {
+    "airports": "catalogs.airports.manage",
+    "suppliers": "catalogs.suppliers.manage",
+}
+
+
 class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
     repository: CatalogItemRepository
 
@@ -64,6 +70,11 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             AIRCRAFT_MANAGE in self.principal.permissions
             and "catalogs.manage" not in self.principal.permissions
         )
+
+    def _may_complete(self, catalog: str) -> bool:
+        """Create and correct records of one catalog, without managing the others."""
+        permission = COMPLETE_PERMISSIONS.get(catalog)
+        return permission is not None and permission in self.principal.permissions
 
     def get_filters(self, filters: dict[str, Any] | None = None) -> dict[str, Any]:
         applied = super().get_filters(filters)
@@ -216,8 +227,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
         catalog = data["catalog"]
         if catalog in {"aircrafts", SHEETS_CATALOG}:
             await self.airworthiness.lock()
-        if "catalogs.manage" not in self.principal.permissions and catalog != "airports":
-            raise TicketError("forbidden", "Solo puedes completar el catálogo de aeropuertos.")
+        if "catalogs.manage" not in self.principal.permissions and not self._may_complete(catalog):
+            raise TicketError("forbidden", "No puedes agregar registros a este catálogo.")
         if catalog not in CATALOG_KEYS:
             raise AdminError("validation", "El catálogo indicado no existe.", field="catalog")
         order: int | None = None
@@ -309,10 +320,8 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
                     raise TicketError(
                         "forbidden", "Solo puedes modificar la condición de la aeronave."
                     )
-            elif (
-                "catalogs.airports.manage" not in self.principal.permissions
-                or item.catalog != "airports"
-                or ("is_active" in payload and payload["is_active"] != item.is_active)
+            elif not self._may_complete(item.catalog) or (
+                "is_active" in payload and payload["is_active"] != item.is_active
             ):
                 raise TicketError("forbidden", "No puedes administrar este registro del catálogo.")
         if item.catalog == SHEETS_CATALOG and "extra" in payload:
