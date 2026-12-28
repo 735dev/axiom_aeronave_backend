@@ -10,6 +10,8 @@ is safe to repeat and only adds a missing grant:
 3. grants `tickets.status` to a role that already holds `tickets.edit` or `tickets.correct`;
 4. grants `tickets.status.<type>` when the role holds only that type's edit or correct.
 
+A role that ships with the seed only receives what the seed gives it.
+
 Removing the checkbox later stays removed until this script runs again.
 """
 
@@ -28,10 +30,10 @@ from app.models.ticket import TicketType
 from app.repositories.audit_trail import AuditEntry, AuditEventRepository
 from app.repositories.permission import PermissionRepository
 from app.repositories.role import RoleRepository
-from app.scripts.init import SeedReport, _seed_permissions
+from app.scripts.init import SEED_ALL_PERMISSIONS, SeedReport, _seed_permissions
 from app.services.permission_service import PermissionService
 from app.utils.audit_context import SYSTEM_ACTOR, without_audit
-from app.utils.seed_loader import load_seeds
+from app.utils.seed_loader import SeedData, load_seeds
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +55,19 @@ def status_codes_for(held: set[str]) -> set[str]:
     return wanted
 
 
+def beyond_seed(role_code: str, codes: set[str], seeds: SeedData) -> set[str]:
+    """The codes the seed does not give to that role. Empty for a role of the client's own."""
+    shipped = next((role for role in seeds.roles if role["code"] == role_code), None)
+    if shipped is None or shipped["permissions"] == SEED_ALL_PERMISSIONS:
+        return set()
+    return codes - {*shipped["permissions"], *seeds.role_type_grants.get(role_code, [])}
+
+
 async def run_upgrade(session: AsyncSession) -> SeedReport:
     report = SeedReport()
+    seeds = load_seeds()
     with without_audit():
-        await _seed_permissions(session, load_seeds(), report)
+        await _seed_permissions(session, seeds, report)
         permissions = PermissionRepository(session)
         service = PermissionService(permissions, request=None)
         types = (await session.execute(select(TicketType.code, TicketType.name))).all()
@@ -66,7 +77,8 @@ async def run_upgrade(session: AsyncSession) -> SeedReport:
         role_repo = RoleRepository(session)
         for role in roles:
             held = {item.code for item in role.permissions}
-            missing = sorted(status_codes_for(held) - held)
+            wanted = status_codes_for(held) - held
+            missing = sorted(wanted - beyond_seed(role.code, wanted, seeds))
             if not missing:
                 continue
             found = await permissions.by_codes(missing)
