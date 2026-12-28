@@ -132,6 +132,10 @@ class Confidence(StrEnum):
     HIGH = "high"
 
 
+#: Read clearly, but the name is not in the catalog: it is shown to the person and never written.
+UNLISTED = "unlisted"
+
+
 class ExtractionSource(StrEnum):
     #: Reading submitted through the API by a person.
     MANUAL = "manual"

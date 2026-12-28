@@ -141,6 +141,13 @@ class CatalogItemRepository(AuditedRepository[CatalogItem]):
         )
         return set((await self.session.execute(query)).scalars().all())
 
+    async def active_names(self, catalog: str) -> dict[str, str]:
+        """Active items as `code -> name`."""
+        query = select(CatalogItem.code, CatalogItem.name).where(
+            CatalogItem.catalog == catalog, CatalogItem.is_active.is_(True)
+        )
+        return {code: name for code, name in (await self.session.execute(query)).all()}
+
     async def active_extras(self, catalog: str) -> dict[str, str | None]:
         """Active items as `code -> extra` (the link to the parent catalog, when it has one)."""
         query = select(CatalogItem.code, CatalogItem.extra).where(

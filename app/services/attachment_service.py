@@ -30,6 +30,7 @@ from app.config.attachments import (
 )
 from app.config.settings import get_settings
 from app.config.tickets import (
+    Confidence,
     IDEMPOTENCY_KEY_PATTERN,
     ExtractionSource,
     ExtractionStatus,
@@ -543,7 +544,9 @@ class AttachmentService(ProjectService[TicketAttachment]):
             "status": "extracted" if fields else "unreadable",
             "fields": [{**f, "label": labels.get(f["key"], f["key"])} for f in fields],
             "corrections": [],
-            "review_required": [f["key"] for f in fields if f["confidence"] != "high"],
+            "review_required": [
+                f["key"] for f in fields if f["confidence"] == Confidence.LOW.value
+            ],
         }
 
     async def validate_reading(self, id, attachment_id, data) -> Ticket:  # noqa: A002

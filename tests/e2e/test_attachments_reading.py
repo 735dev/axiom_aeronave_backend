@@ -26,7 +26,7 @@ class TestExtractPreview:
         assert body["status"] == "extracted"
         assert body["fields"]
         for f in body["fields"]:
-            assert f["confidence"] in ("high", "low")
+            assert f["confidence"] in ("high", "low", "unlisted")
             assert f["key"] and "value" in f
 
     async def test_includes_amount_and_currency(self, admin):
@@ -63,7 +63,26 @@ class TestExtractPreview:
     async def test_all_high_requires_no_review(self, admin):
         body = (await extract(admin, "expense", "r.png", readable_png(low=False))).json()
         assert body["review_required"] == []
-        assert all(f["confidence"] == "high" for f in body["fields"])
+        # The supplier list starts empty, so the name read has nothing to match.
+        levels = {f["key"]: f["confidence"] for f in body["fields"]}
+        assert levels.pop("supplier") == "unlisted"
+        assert set(levels.values()) == {"high"}
+
+    async def test_the_supplier_becomes_a_code_once_the_catalog_has_it(self, admin):
+        image = readable_png(low=False)
+        before = (await extract(admin, "expense", "r.png", image)).json()["fields"]
+        name = next(f["value"] for f in before if f["key"] == "supplier")
+        made = await admin.post(
+            f"{API}/catalog-items/", json={"catalog": "suppliers", "name": f"{name.upper()}, C.A."}
+        )
+        assert made.status_code == 201, made.text
+        try:
+            after = (await extract(admin, "expense", "r.png", image)).json()["fields"]
+            supplier = next(f for f in after if f["key"] == "supplier")
+            assert supplier["value"] == made.json()["code"]
+            assert supplier["confidence"] == "high"
+        finally:
+            await admin.delete(f"{API}/catalog-items/{made.json()['id']}/")
 
     async def test_pdf_is_not_read(self, admin):
         r = await extract(admin, "expense", "r.pdf", pdf_bytes())
@@ -199,6 +218,19 @@ class TestValidationGate:
         assert r.status_code == 200, r.text
         pending = await admin.get(f"{API}/attachments/pending/?ticket_id={expense['id']}")
         assert pending.json()["data"] == []
+
+    async def test_a_supplier_out_of_the_catalog_neither_blocks_nor_is_saved(self, admin):
+        _, expense = await new_expense(admin)
+        ticket = await attach(admin, expense, "r.png", content=readable_png(low=False))
+        file = ticket["files"][0]
+        read = {f["key"]: f for f in file["extraction"]["fields"]}
+        assert read["supplier"]["confidence"] == "unlisted"
+        r = await admin.post(
+            f"{API}/tickets/{expense['id']}/attachments/{file['id']}/validate/",
+            json={"fields": [], "confirmed": []},
+        )
+        assert r.status_code == 200, r.text
+        assert not r.json()["payload"].get("supplier")
 
     async def test_validate_unknown_file_is_404(self, admin):
         _, expense = await new_expense(admin)

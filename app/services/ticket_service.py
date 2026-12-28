@@ -46,6 +46,7 @@ from app.config.tickets import (
     FieldRole,
     RelationKind,
     RuleAction,
+    UNLISTED,
 )
 from app.exceptions.tickets import TicketError
 from app.services.signature_store import STORAGE_DOWN, SignatureArchiveError, read_for_seal
@@ -148,6 +149,7 @@ from app.utils.quick_log import flight_time_problem
 from app.utils.report_progress import status_for_rules
 from app.utils.review_gate import corrections as reading_corrections
 from app.utils.review_gate import unreviewed_fields
+from app.utils.supplier_match import match_supplier
 from app.utils.rules_engine import (
     Facts,
     RuleLike,
@@ -2618,13 +2620,21 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         self, ticket_type: TicketType, proposed: list[tuple[str, Any, str]]
     ) -> list[dict[str, Any]]:
         """Run machine-proposed values through the same validation as a form: what the type
-        would reject is dropped (never guessed), the rest is normalized."""
+        would reject is dropped (never guessed), the rest is normalized. A supplier the catalog
+        does not have travels as `unlisted`, so the person sees the name that was read."""
         definitions = {f.key for f in ticket_type.fields}
         everything = frozenset(f.edit_permission for f in ticket_type.fields if f.edit_permission)
+        supplier = ticket_type.field_by_role(FieldRole.SUPPLIER.value)
         kept: list[dict[str, Any]] = []
         for key, value, confidence in proposed:
             if key not in definitions or value is None:
                 continue
+            if supplier is not None and key == supplier.key and supplier.catalog:
+                code = match_supplier(str(value), await self.catalog.active_names(supplier.catalog))
+                if code is None:
+                    kept.append({"key": key, "value": str(value), "confidence": UNLISTED})
+                    continue
+                value = code
             catalogs = await self._catalogs_for(ticket_type, [key])
             owners = await self._fbo_service_owners(ticket_type, {key: value})
             result = validate_payload(
@@ -2850,7 +2860,13 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 errors={f["key"]: "Revisa este dato antes de aprobar" for f in pending},
             )
 
-        final = {f["key"]: approved.get(f["key"], f["value"]) for f in proposal}
+        # A name the catalog lacks is evidence, not data: only the code the person chose is saved.
+        final = {
+            f["key"]: approved.get(f["key"], f["value"])
+            for f in proposal
+            if f.get("confidence") != UNLISTED
+            or str(approved.get(f["key"], f["value"])) != str(f["value"])
+        }
         values: dict[str, Any] = {}
         payload_after, money_after = await self._apply_payload(ticket, ticket_type, final, values)
         parent = await self.repository.get_internal(ticket.parent_id) if ticket.parent_id else None
@@ -2866,7 +2882,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         if hits != (ticket.rule_hits or []):
             values["rule_hits"] = hits
         changes = reading_corrections(proposal, approved)
-        updated_fields = [{**f, "value": final[f["key"]]} for f in proposal]
+        updated_fields = [{**f, "value": final.get(f["key"], f["value"])} for f in proposal]
         await self.extractions.mark_validated(
             reading, updated_fields, changes, self.principal.full_name
         )
