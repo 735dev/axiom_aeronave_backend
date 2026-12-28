@@ -3054,6 +3054,10 @@
               "label": "Transferencia"
             },
             {
+              "value": "card",
+              "label": "Tarjeta de crédito"
+            },
+            {
               "value": "other",
               "label": "Otro"
             }

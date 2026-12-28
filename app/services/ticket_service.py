@@ -302,6 +302,16 @@ def _money_columns(money: Money | None) -> dict[str, Any]:
     }
 
 
+# What each means of payment asks for before the expense can be verified.
+EXPENSE_PAYMENT_PROOF = {
+    "mobile": "Adjunta el comprobante de pago móvil antes de verificar el gasto.",
+    "cash": "Adjunta el recibido de efectivo antes de verificar el gasto.",
+    "transfer": "Adjunta el comprobante de transferencia antes de verificar el gasto.",
+    "card": "Adjunta el comprobante de la tarjeta de crédito antes de verificar el gasto.",
+    "other": "Adjunta el comprobante del pago antes de verificar el gasto.",
+}
+
+
 class TicketService(PeriodLockMixin, ProjectService[Ticket]):
     repository: TicketRepository
     periods: ReconciliationPeriodRepository
@@ -2127,7 +2137,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             )
         method = payload.get("payment_method")
         has_payment_proof = any(file.field_key == "payment_proof" for file in ticket.attachments)
-        if not isinstance(method, str) or method not in {"mobile", "cash", "transfer", "other"}:
+        if not isinstance(method, str) or method not in EXPENSE_PAYMENT_PROOF:
             if payload.get("concept") != "towing" or method or has_payment_proof:
                 raise TicketError(
                     "validation",
@@ -2136,13 +2146,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 )
             return
         if not has_payment_proof:
-            messages = {
-                "mobile": "Adjunta el comprobante de pago móvil antes de verificar el gasto.",
-                "cash": "Adjunta el recibido de efectivo antes de verificar el gasto.",
-                "transfer": "Adjunta el comprobante de transferencia antes de verificar el gasto.",
-                "other": "Adjunta el comprobante del pago antes de verificar el gasto.",
-            }
-            raise TicketError("validation", messages[method], "payment_proof")
+            raise TicketError("validation", EXPENSE_PAYMENT_PROOF[method], "payment_proof")
 
     # ------------------------------------------------------------------ decisions
 

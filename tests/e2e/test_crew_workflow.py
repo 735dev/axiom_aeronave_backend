@@ -130,7 +130,7 @@ async def test_ground_fuel_and_preflight_approval_then_postflight_report(
     assert (await decide(maintenance, report, "diagnosis")).status_code == 201
 
 
-@pytest.mark.parametrize("payment_method", ["mobile", "cash", "transfer", "other"])
+@pytest.mark.parametrize("payment_method", ["mobile", "cash", "transfer", "card", "other"])
 async def test_payment_receipt_required(pilot, logged, payment_method):
     administration, _ = await logged("admin@transvalor.com")
     op = await make_operation(pilot)
