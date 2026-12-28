@@ -155,6 +155,10 @@ con un respaldo real mensual y anotar aqui fecha, tamaño y tiempos **[pendiente
   **solo al crear el rol**. En una base ya sembrada hay que concederlos una vez desde la administracion de roles (o con SQL sobre
   `role_permission`); la semilla no pisa lo que un administrador cambio.
 
+- **Configuración de una base existente**: publicar no cambia los tipos de ticket ya creados. Cada campo, paso u opción nuevos llegan
+  con su `python -m app.scripts.apply_*`. `python -m app.scripts.check_config` compara la base con `seeds.json` sin escribir: sale con 1
+  si falta algo y lista aparte las diferencias de permisos. Los despliegues lo corren al final.
+
 ## 10. Servidor compartido con Nginx Proxy Manager y CD (2026-11-09)
 
 Servidor `humboltd` (63.142.251.182): NPM es dueno de 80/443 y otras apps viven al lado. Aeronaves va en su propio proyecto compose

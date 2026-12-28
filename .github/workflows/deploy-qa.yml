@@ -48,4 +48,9 @@ jobs:
           git pull --ff-only origin qa
           test -f .env
           make qa
+          for _ in $(seq 1 24); do
+            curl -fsS --max-time 5 http://127.0.0.1:8022/health >/dev/null && break
+            sleep 5
+          done
+          docker exec aero-api-qa python -m app.scripts.check_config </dev/null
           EOF

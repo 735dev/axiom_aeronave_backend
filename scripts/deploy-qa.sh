@@ -81,7 +81,11 @@ make qa
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
   if curl -fsS --max-time 5 http://127.0.0.1:8022/health >/dev/null; then
     echo "API qa lista en \$(git rev-parse --short HEAD)"
-    exit 0
+    if docker exec aero-api-qa python -m app.scripts.check_config </dev/null; then
+      exit 0
+    fi
+    echo "La API quedó publicada, pero a la base le falta configuración (ver arriba)." >&2
+    exit 1
   fi
   sleep 10
 done

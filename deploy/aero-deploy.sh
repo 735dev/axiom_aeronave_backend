@@ -85,6 +85,9 @@ if [[ "$ok" != 1 ]]; then
 fi
 
 ln -sfn "$REL" "$APP/current"
+# Solo lee. No revierte: a la base le falta un apply_*, y eso lo decide una persona.
+docker exec aero-api-prod python -m app.scripts.check_config </dev/null \
+  || echo "deploy: ATENCION, a la base le falta configuracion (ver arriba)" >&2
 # Conserva solo los ultimos releases; nunca borra el actual ni el anterior.
 ls -1dt "$APP"/releases/*/ | tail -n +$((KEEP_RELEASES + 1)) | while read -r old; do
   [[ "$(readlink -f "$old")" == "$(readlink -f "$APP/current")" ]] || rm -rf "$old"
