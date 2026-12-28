@@ -15,9 +15,9 @@ from tests.e2e.tickets_support import (
 )
 
 
-async def closed_expense(api, **payload):
+async def closed_expense(api, author=None, **payload):
     op = await make_operation(api)
-    exp = await make_expense(api, op, **payload)
+    exp = await make_expense(author or api, op, **payload)
     await record_payment(api, exp, invoice=True)
     res = await decide(api, exp, "verify")
     assert res.status_code == 201, res.text
@@ -117,9 +117,13 @@ class TestClosedTicketsAreImmutable:
         _, exp = await closed_expense(admin)
         assert (await patch(general, exp, title="cambio")).status_code == 409
 
-    async def test_pilot_gets_409_too(self, pilot, admin):
-        _, exp = await closed_expense(admin)
+    async def test_pilot_gets_409_on_their_own_expense(self, pilot, admin):
+        _, exp = await closed_expense(admin, author=pilot)
         assert (await patch(pilot, exp, comment="cambio")).status_code == 409
+
+    async def test_pilot_gets_404_on_the_expense_of_someone_else(self, pilot, admin):
+        _, exp = await closed_expense(admin)
+        assert (await patch(pilot, exp, comment="cambio")).status_code == 404
 
     async def test_a_final_state_that_does_not_count_is_also_locked(self, admin):
         op = await make_operation(admin)

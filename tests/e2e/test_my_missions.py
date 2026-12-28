@@ -10,7 +10,7 @@ ROLE_SCOPED = {"limit": 100, "open": "true"}
 
 
 async def mine(api, token: str | None = None, **extra) -> list[dict]:
-    """Open work that is mine, narrowed by the unique title token the test created."""
+    """Open work that is mine, narrowed by the unique ticket code (some roles cannot search by title)."""
     narrow = {"q": token} if token else {}
     params = "&".join(
         f"{k}={v}" for k, v in {**ROLE_SCOPED, "mine": "true", **narrow, **extra}.items()
@@ -52,16 +52,16 @@ class TestRoleAssignment:
     async def test_the_root_assigned_to_my_role_is_mine(self, admin, pilot):
         role = (await me(pilot))["role_id"]
         op = await op_for(admin, assigned_role_id=role)
-        assert op["id"] in ids(await mine(pilot, op["title"]))
+        assert op["id"] in ids(await mine(pilot, op["code"]))
 
     async def test_what_is_assigned_to_another_role_is_not(self, admin, pilot, maintenance, ground):
         op = await op_for(admin, assigned_role_id=(await me(pilot))["role_id"])
-        assert op["id"] not in ids(await mine(maintenance, op["title"]))
-        assert op["id"] not in ids(await mine(ground, op["title"]))
+        assert op["id"] not in ids(await mine(maintenance, op["code"]))
+        assert op["id"] not in ids(await mine(ground, op["code"]))
 
-    async def test_child_work_of_my_role_is_mine(self, admin, maintenance):
+    async def test_child_work_of_my_role_is_mine(self, admin, accounting):
         op = await make_operation(admin)
-        role = (await me(maintenance))["role_id"]
+        role = (await me(accounting))["role_id"]
         r = await admin.post(
             f"{API}/tickets/",
             json={
@@ -73,7 +73,7 @@ class TestRoleAssignment:
             },
         )
         assert r.status_code == 201
-        assert r.json()["id"] in ids(await mine(maintenance, parent_id=op["id"]))
+        assert r.json()["id"] in ids(await mine(accounting, parent_id=op["id"]))
 
     async def test_the_auto_report_is_assigned_to_the_maintenance_or_pilot_role(
         self, admin, pilot, maintenance
@@ -90,24 +90,24 @@ class TestOnePersonAssignment:
     async def test_assigned_to_me_by_id_is_mine_even_for_another_role(self, admin, pilot):
         user = (await me(pilot))["id"]
         op = await op_for(admin, assigned_user_id=user)
-        assert op["id"] in ids(await mine(pilot, op["title"]))
+        assert op["id"] in ids(await mine(pilot, op["code"]))
 
     async def test_the_named_person_wins_over_the_role(self, admin, pilot, maintenance):
         pilot_me, maint_me = await me(pilot), await me(maintenance)
         op = await op_for(
             admin, assigned_role_id=pilot_me["role_id"], assigned_user_id=maint_me["id"]
         )
-        assert op["id"] in ids(await mine(maintenance, op["title"]))
-        assert op["id"] not in ids(await mine(pilot, op["title"]))
+        assert op["id"] in ids(await mine(maintenance, op["code"]))
+        assert op["id"] not in ids(await mine(pilot, op["code"]))
 
     async def test_reassigning_moves_the_mission_between_people(self, admin, pilot, maintenance):
         pilot_id, maint_id = (await me(pilot))["id"], (await me(maintenance))["id"]
         op = await op_for(admin, assigned_user_id=pilot_id)
-        assert op["id"] in ids(await mine(pilot, op["title"]))
+        assert op["id"] in ids(await mine(pilot, op["code"]))
         r = await patch(admin, op, assigned_user_id=maint_id)
         assert r.status_code == 200
-        assert op["id"] not in ids(await mine(pilot, op["title"]))
-        assert op["id"] in ids(await mine(maintenance, op["title"]))
+        assert op["id"] not in ids(await mine(pilot, op["code"]))
+        assert op["id"] in ids(await mine(maintenance, op["code"]))
 
     async def test_clearing_the_person_returns_the_mission_to_the_role(self, admin, pilot):
         me_pilot = await me(pilot)
@@ -115,7 +115,7 @@ class TestOnePersonAssignment:
             admin, assigned_role_id=me_pilot["role_id"], assigned_user_id=me_pilot["id"]
         )
         await patch(admin, op, assigned_user_id=None)
-        assert op["id"] in ids(await mine(pilot, op["title"]))
+        assert op["id"] in ids(await mine(pilot, op["code"]))
 
     async def test_the_response_names_the_assignee(self, admin, pilot):
         me_pilot = await me(pilot)
@@ -156,7 +156,7 @@ class TestWhatMineMeans:
         role = (await me(pilot))["role_id"]
         op = await op_for(admin, assigned_role_id=role)
         assert (await patch(admin, op, status_code="cancelled")).status_code == 200
-        assert op["id"] not in ids(await mine(pilot, op["title"]))
+        assert op["id"] not in ids(await mine(pilot, op["code"]))
         assert op["id"] in ids(await mine(pilot, op["title"], open="false"))
 
     async def test_without_mine_the_listing_is_unchanged(self, admin, pilot):
@@ -182,13 +182,13 @@ class TestWhatMineMeans:
         viewer, user, _ = await new_account(["tickets.view.expense"])
         me_viewer = await me(viewer)
         op = await op_for(admin, assigned_user_id=me_viewer["id"])
-        assert op["id"] not in ids(await mine(viewer, op["title"]))
+        assert op["id"] not in ids(await mine(viewer, op["code"]))
 
     async def test_my_view_does_not_include_other_peoples_named_work(
         self, admin, pilot, maintenance
     ):
         op = await op_for(admin, assigned_user_id=(await me(maintenance))["id"])
-        assert op["id"] not in ids(await mine(pilot, op["title"]))
+        assert op["id"] not in ids(await mine(pilot, op["code"]))
 
     async def test_the_explicit_assignee_filter_still_works(self, admin, pilot):
         me_pilot = await me(pilot)

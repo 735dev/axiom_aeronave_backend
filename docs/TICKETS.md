@@ -29,6 +29,8 @@ del campo. `currency` exige `amount`; `unit` exige `quantity`.
 
 - `tickets.view|create|edit` globales cubren todos los tipos; `tickets.<accion>.<tipo>` cubre uno. Se generan al crear el
   tipo y se retiran al borrarlo.
+- Al asignar un rol a un paso (o como rol por defecto) se le concede `view` y `edit` de ese tipo. Si luego se le retira a
+  mano, editar el tipo no lo devuelve.
 - Listados y lecturas se acotan **en la consulta** (`TicketRepository.build_list_queryset/get`). Fuera de alcance = 404.
 - Crear/editar valida el permiso por tipo en el servicio (403 si no lo tiene pero el ticket es visible).
 - Un campo con `edit_permission` que el usuario no tiene rechaza toda la peticion con 403; con `view_permission` ausente

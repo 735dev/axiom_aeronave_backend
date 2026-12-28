@@ -57,9 +57,9 @@ async def revert_to_free_text(conn) -> None:
     )
 
 
-async def test_a_fresh_database_already_has_the_catalog_select(scratch):
+async def test_a_fresh_database_already_has_the_multiple_choice(scratch):
     row = await scratch.fetchrow(FIELD_SQL)
-    assert (row["type"], row["catalog"]) == ("select", "service_types")
+    assert (row["type"], row["catalog"]) == ("checkbox_group", None)
 
 
 async def test_the_script_upgrades_an_old_database_and_is_idempotent(scratch):

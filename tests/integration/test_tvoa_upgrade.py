@@ -123,6 +123,8 @@ async def test_the_script_upgrades_an_old_database_and_is_idempotent(scratch):
     assert [s[0] for s in upgraded["operation"] if not s[1]] == [
         "planning",
         "ground",
+        "preflight",
+        "preflight_clearance",
         "requirements",
         "avsec",
         "technical",

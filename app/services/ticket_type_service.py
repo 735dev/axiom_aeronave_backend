@@ -8,12 +8,14 @@ from uuid import UUID
 from fastapi_basekit.exceptions.api_exceptions import NotFoundException
 
 from app.exceptions.tickets import TicketError
+from app.config.tickets import PERM_EDIT, PERM_VIEW
 from app.models.ticket import TicketType
 from app.repositories.permission import PermissionRepository
 from app.repositories.role import RoleRepository
 from app.repositories.ticket_type import TicketTypeRepository
 from app.services.base import ProjectService
 from app.services.permission_service import PermissionService
+from app.utils.ticket_access import allowed
 from app.utils.type_schema import (
     bind_fields_to_steps,
     bind_status_rules,
@@ -81,6 +83,32 @@ class TicketTypeService(ProjectService[TicketType]):
                 await self._check_role(step["role_id"], "steps")
         return result
 
+    @staticmethod
+    def _responsible_roles(record: TicketType) -> set[UUID]:
+        roles = {step.role_id for step in record.steps} | {record.default_role_id}
+        return {role_id for role_id in roles if role_id is not None}
+
+    async def _grant_responsible(self, record: TicketType, before: set[UUID]) -> None:
+        """Whoever is made responsible for a step (or the type) must reach its tickets.
+
+        Roles hold permissions per type, so a new type is invisible to them by default. Only
+        roles that become responsible now are granted: a later withdrawal by an administrator
+        is not undone by the next edit.
+        """
+        for role_id in sorted(self._responsible_roles(record) - before, key=str):
+            role = await self.roles.get(role_id)
+            if role is None or role.has_all_permissions:
+                continue
+            held = frozenset(p.code for p in role.permissions)
+            missing = [
+                f"{base}.{record.code}"
+                for base in (PERM_VIEW, PERM_EDIT)
+                if not allowed(held, base, record.code)
+            ]
+            if missing:
+                found = await self.permissions.by_codes(missing)
+                await self.roles.replace_permissions(role, [*role.permissions, *found.values()])
+
     async def create(self, payload, check_fields=None) -> TicketType:
         body = payload.model_dump(mode="json") if hasattr(payload, "model_dump") else dict(payload)
         name = body["name"].strip()
@@ -120,6 +148,7 @@ class TicketTypeService(ProjectService[TicketType]):
         await PermissionService(self.permissions, request=self.request).register_type_permissions(
             created.code, created.name
         )
+        await self._grant_responsible(created, set())
         return created
 
     async def update(self, id, data) -> TicketType:  # noqa: A002
@@ -133,6 +162,7 @@ class TicketTypeService(ProjectService[TicketType]):
             raise NotFoundException(f"id={id} no encontrado")
 
         previous_name = record.name
+        previously_responsible = self._responsible_roles(record)
         scalar: dict[str, Any] = {}
         for key in ("description", "default_role_id"):
             if key in body:
@@ -182,7 +212,11 @@ class TicketTypeService(ProjectService[TicketType]):
             status_rows = definition.get("statuses")
             if status_rows is None:
                 status_rows = [
-                    {"code": status.code, "name": status.name, "advance_rules": status.advance_rules}
+                    {
+                        "code": status.code,
+                        "name": status.name,
+                        "advance_rules": status.advance_rules,
+                    }
                     for status in record.statuses
                 ]
             step_codes = (
@@ -210,6 +244,7 @@ class TicketTypeService(ProjectService[TicketType]):
             await PermissionService(self.permissions, request=self.request).refresh_names(
                 updated.code, updated.name
             )
+        await self._grant_responsible(updated, previously_responsible)
         return updated
 
     async def _check_statuses(self, record: TicketType, statuses: list[dict[str, Any]]) -> None:

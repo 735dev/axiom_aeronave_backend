@@ -53,7 +53,6 @@ class TestTicketCodes:
         op = await make_operation(admin)
         r = await admin.post(
             TICKETS,
-            get_ticket,
             json={
                 "type_code": "expense",
                 "parent_id": op["id"],
@@ -142,7 +141,6 @@ class TestOperationCodes:
         op = await make_operation(admin)
         r = await admin.post(
             TICKETS,
-            get_ticket,
             json={
                 "type_code": "operation",
                 "payload": {

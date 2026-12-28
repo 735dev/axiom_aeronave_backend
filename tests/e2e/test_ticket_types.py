@@ -1,6 +1,6 @@
 import pytest
 
-from tests.e2e.conftest import API, SEEDED_TYPE_CODES
+from tests.e2e.conftest import API, SEEDED_TYPE_CODES, role_by_code, role_id
 from tests.e2e.tickets_support import (
     field,
     make_expense,
@@ -581,3 +581,53 @@ class TestIdempotentCreate:
 
 async def test_make_operation_still_works(admin):
     assert (await make_operation(admin))["code"]
+
+
+def held(role: dict) -> set[str]:
+    return {p["code"] if isinstance(p, dict) else p for p in role["permissions"]}
+
+
+def step_for(code: str, role: str | None) -> dict:
+    return {"code": code, "name": code.capitalize(), "role_id": role}
+
+
+class TestResponsibleRolesReachTheType:
+    """A step nobody can open cannot be completed: responsibility brings read and edit."""
+
+    async def test_only_the_role_of_a_step_sees_the_new_type(self, admin, pilot, maintenance):
+        steps = [step_for("check", await role_id(admin, "pilot"))]
+        created = await create_type(admin, is_root=True, steps=steps)
+        code = created["code"]
+        granted = held(await role_by_code(admin, "pilot"))
+        assert {f"tickets.view.{code}", f"tickets.edit.{code}"} <= granted
+        assert not {f"tickets.create.{code}", f"tickets.status.{code}", "tickets.view"} & granted
+        others = held(await role_by_code(admin, "maintenance"))
+        assert not [p for p in others if p.endswith(f".{code}")]
+
+        r = await admin.post(
+            f"{API}/tickets/",
+            json={"type_code": code, "title": "Propio", "payload": {"detail": "x"}},
+        )
+        assert r.status_code == 201, r.text
+        url = f"{API}/tickets/{r.json()['id']}/"
+        assert (await pilot.get(url)).status_code == 200
+        assert (await maintenance.get(url)).status_code == 404
+
+    async def test_a_role_added_later_is_granted_and_a_withdrawal_is_respected(self, admin):
+        pilot_id, ground_id = await role_id(admin, "pilot"), await role_id(admin, "ground")
+        created = await create_type(admin, steps=[step_for("check", pilot_id)])
+        view = f"tickets.view.{created['code']}"
+        assert view not in held(await role_by_code(admin, "ground"))
+
+        role = await role_by_code(admin, "pilot")
+        kept = [p for p in sorted(held(role)) if p != view]
+        r = await admin.patch(f"{API}/roles/{role['id']}/", json={"permissions": kept})
+        assert r.status_code == 200, r.text
+
+        r = await admin.patch(
+            f"{TYPES}{created['id']}/",
+            json={"steps": [step_for("check", pilot_id), step_for("load", ground_id)]},
+        )
+        assert r.status_code == 200, r.text
+        assert view in held(await role_by_code(admin, "ground"))
+        assert view not in held(await role_by_code(admin, "pilot"))

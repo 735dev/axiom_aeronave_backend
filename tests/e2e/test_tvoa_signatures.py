@@ -105,8 +105,18 @@ class TestAvsecRole:
         role = await role_by_code(admin, "avsec")
         assert role["name"] == "Coordinación AVSEC"
         granted = codes(role)
-        assert {"tickets.view", "tickets.edit", "tickets.sign", "notifications.view"} <= granted
+        assert {
+            "tickets.view.operation",
+            "tickets.view.technical_report",
+            "tickets.edit.operation",
+            "tickets.edit.technical_report",
+            "tickets.sign",
+            "notifications.view",
+        } <= granted
         assert not granted & {
+            "tickets.view",
+            "tickets.edit",
+            "tickets.view.expense",
             "users.manage",
             "roles.manage",
             "catalogs.manage",

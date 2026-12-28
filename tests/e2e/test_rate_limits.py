@@ -130,6 +130,7 @@ def remote_user(new_account, strict):
                 "tickets.create",
                 "tickets.edit",
                 "analytics.view",
+                "reconciliation.view",
                 "audit.view",
                 "audit.export",
                 "users.manage",

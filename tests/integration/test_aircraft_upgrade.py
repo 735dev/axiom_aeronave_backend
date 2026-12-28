@@ -16,6 +16,7 @@ import pytest
 from tests.integration.conftest import ROOT, TEST_DB_URL
 
 SCRATCH = "aero_aircraft_upgrade_it"
+GROUP = ["aircraft", "aircraft_brand", "aircraft_model"]
 ADMIN_DSN = TEST_DB_URL.replace("postgresql+asyncpg://", "postgresql://").rsplit("/", 1)[0]
 SCRATCH_DSN = f"{ADMIN_DSN}/{SCRATCH}"
 SCRATCH_URL = f"{TEST_DB_URL.rsplit('/', 1)[0]}/{SCRATCH}"
@@ -86,13 +87,8 @@ def keys(state: dict) -> list[str]:
 
 async def test_a_fresh_database_already_has_the_dropdowns(scratch):
     state = await snapshot(scratch)
-    assert keys(state)[:5] == [
-        "date",
-        "control_number",
-        "aircraft",
-        "aircraft_brand",
-        "aircraft_model",
-    ]
+    # The aircraft opens the form: everything else is filled from it.
+    assert keys(state)[:3] == GROUP
     by_key = {f[0]: f for f in state["fields"]}
     assert by_key["aircraft_model"][1:6] == (
         "select",
@@ -114,13 +110,9 @@ async def test_the_script_upgrades_an_old_database_and_is_idempotent(scratch):
     assert first.returncode == 0, first.stdout + first.stderr
     assert "already applied" not in first.stdout
     upgraded = await snapshot(scratch)
-    assert keys(upgraded)[:5] == [
-        "date",
-        "control_number",
-        "aircraft",
-        "aircraft_brand",
-        "aircraft_model",
-    ]
+    order = keys(upgraded)
+    at = order.index("aircraft")
+    assert order[at : at + 3] == GROUP
     by_key = {f[0]: f for f in upgraded["fields"]}
     assert by_key["aircraft_brand"][1:6] == (
         "select",
