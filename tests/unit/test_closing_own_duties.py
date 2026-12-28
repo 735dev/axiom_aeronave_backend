@@ -18,7 +18,9 @@ def ticket(steps, *, assigned=None):
     )
 
 
-ROOT = ticket([("planning", PILOT), ("maintenance", MAINTENANCE), ("administration", ADMIN)], assigned=PILOT)
+ROOT = ticket(
+    [("planning", PILOT), ("maintenance", MAINTENANCE), ("administration", ADMIN)], assigned=PILOT
+)
 CHILD = ticket([("diagnosis", MAINTENANCE)], assigned=MAINTENANCE)
 PROGRESS = [rules.RoleProgress(PILOT, "Piloto"), rules.RoleProgress(MAINTENANCE, "Mantenimiento")]
 BLOCKERS = [

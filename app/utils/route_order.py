@@ -60,7 +60,14 @@ def parse_stops(value: object) -> list[dict[str, str]]:
             elif not clock and _TIME.match(token):
                 clock = token
         rows.append(
-            {"airport": airport, "date": day, "time": clock, "position": position, **clocks, **extra}
+            {
+                "airport": airport,
+                "date": day,
+                "time": clock,
+                "position": position,
+                **clocks,
+                **extra,
+            }
         )
     return rows
 

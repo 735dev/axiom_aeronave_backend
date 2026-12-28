@@ -263,13 +263,17 @@ class TestReviewGate:
         await record_payment(admin, exp, invoice=True)
         assert (await patch(admin, exp, status_code="verified")).status_code == 200
 
-    async def test_a_high_confidence_pending_reading_still_needs_validation(self, accounting, admin):
+    async def test_a_high_confidence_pending_reading_still_needs_validation(
+        self, accounting, admin
+    ):
         exp = await blank_expense(admin)
         r = await proposed(accounting, exp, reading(("amount", 10, "high")))
         await record_payment(admin, exp, invoice=True)
         blocked = await patch(admin, exp, status_code="verified")
         assert blocked.status_code == 422 and "lectura" in blocked.json()["detail"]
-        validated = await accounting.post(ticket_url(exp, f"extractions/{r['id']}/validate/"), json={})
+        validated = await accounting.post(
+            ticket_url(exp, f"extractions/{r['id']}/validate/"), json={}
+        )
         assert validated.status_code == 200, validated.text
         assert (await patch(admin, exp, status_code="verified")).status_code == 200
 

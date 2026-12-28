@@ -27,9 +27,7 @@ UNCONTROLLED_MESSAGE = "Aeropuerto no controlado"
 
 PAST_DATE = "La fecha de la operación no puede ser anterior a hoy."
 REGIME_MISMATCH = "Ese servicio no corresponde a este régimen."
-RETURN_AIRPORT = (
-    "El aeropuerto de vuelta solo se indica en un vuelo RAV 91 de ida y vuelta."
-)
+RETURN_AIRPORT = "El aeropuerto de vuelta solo se indica en un vuelo RAV 91 de ida y vuelta."
 ANIMAL_PERMIT = "Animales vivos exigen exactamente un permiso archivado."
 INAC_ATTACHMENT = "El permiso INAC exige un adjunto distinto del permiso de animales."
 

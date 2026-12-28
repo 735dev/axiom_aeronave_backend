@@ -53,7 +53,9 @@ NAMES = {
 
 
 def _seed_fields() -> dict[str, dict[str, Any]]:
-    raw = json.loads(Path(__file__).resolve().parents[1].joinpath("fixtures/seeds.json").read_text())
+    raw = json.loads(
+        Path(__file__).resolve().parents[1].joinpath("fixtures/seeds.json").read_text()
+    )
     operation = next(item for item in raw["ticket_types"] if item["code"] == "operation")
     return {field["key"]: field for field in operation["fields"] if field["key"] in KEEP}
 
@@ -110,8 +112,14 @@ async def run(session) -> SeedReport:
             if _copy(current, spec):
                 report.add("minuta_fields")
         items = (
-            await session.execute(select(CatalogItem).where(CatalogItem.catalog == "service_types"))
-        ).scalars().all()
+            (
+                await session.execute(
+                    select(CatalogItem).where(CatalogItem.catalog == "service_types")
+                )
+            )
+            .scalars()
+            .all()
+        )
         by_code = {item.code: item for item in items}
         order = {"cargo_mail": 4, "live_animals": 8}
         for code, name in NAMES.items():
@@ -132,8 +140,10 @@ async def run(session) -> SeedReport:
                 current.name = name
                 report.add("service_names")
         tickets = (
-            await session.execute(select(Ticket).where(Ticket.type_id == ticket_type.id))
-        ).scalars().all()
+            (await session.execute(select(Ticket).where(Ticket.type_id == ticket_type.id)))
+            .scalars()
+            .all()
+        )
         for ticket in tickets:
             payload = dict(ticket.payload or {})
             raw = payload.get("service_type")

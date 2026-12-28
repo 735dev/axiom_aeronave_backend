@@ -26,13 +26,14 @@ class TestStatus:
         report = await report_of(general, op)
         assert (await patch(general, report, status_code="in_review")).status_code == 200
 
-
     async def test_ground_cannot_manage_the_technical_report(self, ground, pilot):
         op = await make_operation(pilot)
         report = await report_of(pilot, op)
         assert (await patch(ground, report, status_code="in_review")).status_code == 403
         assert (await patch(ground, report, title="Otro título")).status_code == 403
-        assert (await patch(ground, report, payload={"description": "Otra falla"})).status_code == 403
+        assert (
+            await patch(ground, report, payload={"description": "Otra falla"})
+        ).status_code == 403
 
 
 class TestFields:
@@ -134,7 +135,11 @@ class TestClientRequest:
 
     async def test_a_stop_has_arrival_departure_and_distinct_airports(self, pilot):
         op = await make_operation(
-            pilot, date="2099-12-01", service_condition=["drop_off"], departure_time="08:00", destination_time="09:30"
+            pilot,
+            date="2099-12-01",
+            service_condition=["drop_off"],
+            departure_time="08:00",
+            destination_time="09:30",
         )
         stops = "SVBC 08:30 @departureTime=09:00"
         changed = await patch(

@@ -73,16 +73,14 @@ async def _retarget(session: AsyncSession, report: SeedReport, old_id, pilot_id)
         .values(default_role_id=pilot_id)
     )
     steps = await session.execute(
-        update(TicketTypeStep)
-        .where(TicketTypeStep.role_id == old_id)
-        .values(role_id=pilot_id)
+        update(TicketTypeStep).where(TicketTypeStep.role_id == old_id).values(role_id=pilot_id)
     )
     tickets = await session.execute(
-        update(Ticket)
-        .where(Ticket.assigned_role_id == old_id)
-        .values(assigned_role_id=pilot_id)
+        update(Ticket).where(Ticket.assigned_role_id == old_id).values(assigned_role_id=pilot_id)
     )
-    report.add("retargeted", (types.rowcount or 0) + (steps.rowcount or 0) + (tickets.rowcount or 0))
+    report.add(
+        "retargeted", (types.rowcount or 0) + (steps.rowcount or 0) + (tickets.rowcount or 0)
+    )
 
     already = select(NotificationAudience.notification_id).where(
         NotificationAudience.role_id == pilot_id

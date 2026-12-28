@@ -52,5 +52,3 @@ def manifest_size_issue(payload: dict[str, Any] | None, count: int) -> str | Non
         f"Seleccionaste {expected} personas. Deben existir los datos de esas {expected}. "
         f"Ahora hay {count}."
     )
-
-

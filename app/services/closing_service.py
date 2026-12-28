@@ -48,11 +48,20 @@ class ClosingService(ProjectService[Ticket]):
         ready = rules.is_ready(blockers)
         files = await self.supports.files(ids)
         by_ticket = {ticket.id: ticket for ticket in members}
-        allowed_files = {file.id for file in files if can_view_attachment(
-            file, principal.permissions, role_code=principal.role_code,
-            type_code=by_ticket[file.ticket_id].type.code, sees_full=principal.sees_full_ticket,
-        )}
-        inventory = [item for item in await self.supports.inventory(members) if item.file_id in allowed_files]
+        allowed_files = {
+            file.id
+            for file in files
+            if can_view_attachment(
+                file,
+                principal.permissions,
+                role_code=principal.role_code,
+                type_code=by_ticket[file.ticket_id].type.code,
+                sees_full=principal.sees_full_ticket,
+            )
+        }
+        inventory = [
+            item for item in await self.supports.inventory(members) if item.file_id in allowed_files
+        ]
         counts = {ticket_id: 0 for ticket_id in ids}
         for file in files:
             if file.id in allowed_files:

@@ -10,16 +10,38 @@ REQUIRED = [
     "airworthiness",
 ]
 STATUSES = [
-    {"code": "reported", "sort_order": 1, "is_initial": True, "is_final": False, "advance_rules": None},
-    {"code": "in_review", "sort_order": 2, "is_initial": False, "is_final": False, "advance_rules": None},
+    {
+        "code": "reported",
+        "sort_order": 1,
+        "is_initial": True,
+        "is_final": False,
+        "advance_rules": None,
+    },
+    {
+        "code": "in_review",
+        "sort_order": 2,
+        "is_initial": False,
+        "is_final": False,
+        "advance_rules": None,
+    },
     {
         "code": "grounded",
         "sort_order": 3,
         "is_initial": False,
         "is_final": False,
         "advance_rules": [
-            {"when": "step", "step_code": "diagnosis", "field_key": "requires_workshop", "equals": True},
-            {"when": "step", "step_code": "diagnosis", "field_key": "aircraft_status", "equals": "grounded"},
+            {
+                "when": "step",
+                "step_code": "diagnosis",
+                "field_key": "requires_workshop",
+                "equals": True,
+            },
+            {
+                "when": "step",
+                "step_code": "diagnosis",
+                "field_key": "aircraft_status",
+                "equals": "grounded",
+            },
         ],
     },
     {
@@ -55,7 +77,9 @@ def test_el_reporte_sin_novedad_cierra_el_ticket():
 
 
 def test_una_novedad_no_dispara_una_regla():
-    assert status_for_rules(STATUSES, {"has_finding": True}, ["report"], REQUIRED, "reported") is None
+    assert (
+        status_for_rules(STATUSES, {"has_finding": True}, ["report"], REQUIRED, "reported") is None
+    )
 
 
 def test_el_primer_paso_del_reporte_entra_en_revision_por_su_regla():
@@ -94,7 +118,10 @@ def test_soltar_la_aeronave_vuelve_al_estado_en_curso():
 
 
 def test_completar_los_pasos_usa_la_regla_de_cierre():
-    assert status_for_rules(STATUSES, {"has_finding": True}, REQUIRED, REQUIRED, "grounded") == "solved"
+    assert (
+        status_for_rules(STATUSES, {"has_finding": True}, REQUIRED, REQUIRED, "grounded")
+        == "solved"
+    )
 
 
 def test_un_tipo_sin_reglas_no_mueve_el_estado():

@@ -101,7 +101,11 @@ async def run(session: AsyncSession) -> SeedReport:
                 )
                 report.add("route_legs")
                 continue
-            if current.label != spec["label"] or current.help != spec["help"] or current.catalog != spec["catalog"]:
+            if (
+                current.label != spec["label"]
+                or current.help != spec["help"]
+                or current.catalog != spec["catalog"]
+            ):
                 current.label = spec["label"]
                 current.help = spec["help"]
                 current.catalog = spec["catalog"]

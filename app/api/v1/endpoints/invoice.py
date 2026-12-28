@@ -15,14 +15,20 @@ from app.services.invoice_service import InvoiceService
 router = APIRouter(prefix="/invoices", tags=["Invoices"])
 
 
-@router.get("/for-ticket/{ticket_id}/", response_model=InvoiceLookup, summary="Invoice of one operation")
+@router.get(
+    "/for-ticket/{ticket_id}/", response_model=InvoiceLookup, summary="Invoice of one operation"
+)
 async def invoice_for_ticket(
     ticket_id: UUID, service: InvoiceService = Depends(get_invoice_service)
 ):
     return await service.for_ticket(ticket_id)
 
 
-@router.get("/candidates/", response_model=list[InvoiceCandidate], summary="Operations still without an invoice")
+@router.get(
+    "/candidates/",
+    response_model=list[InvoiceCandidate],
+    summary="Operations still without an invoice",
+)
 async def invoice_candidates(
     client_id: UUID = Query(),
     service: InvoiceService = Depends(get_invoice_service),
@@ -30,8 +36,12 @@ async def invoice_candidates(
     return await service.candidates(client_id)
 
 
-@router.post("/", response_model=InvoiceRead, status_code=status.HTTP_201_CREATED, summary="Group operations")
-async def create_invoice(data: InvoiceCreate, service: InvoiceService = Depends(get_invoice_service)):
+@router.post(
+    "/", response_model=InvoiceRead, status_code=status.HTTP_201_CREATED, summary="Group operations"
+)
+async def create_invoice(
+    data: InvoiceCreate, service: InvoiceService = Depends(get_invoice_service)
+):
     return await service.create(data.ticket_ids, data.note)
 
 

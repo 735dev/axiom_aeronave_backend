@@ -400,7 +400,9 @@ class TestSigners:
         op = await make_operation(ops)
         assert "data:image" not in (await ops.get(closing_url(op))).text
 
-    async def test_an_open_stamp_is_absent_and_a_closed_one_has_no_signer_to_act(self, ops, accounting):
+    async def test_an_open_stamp_is_absent_and_a_closed_one_has_no_signer_to_act(
+        self, ops, accounting
+    ):
         op = await ready_operation(ops)
         assert (await closing(ops, op))["stamp"] is None
         await sign(ops, op)

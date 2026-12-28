@@ -3,7 +3,13 @@
 import uuid
 
 from tests.e2e.attachments_support import attach, files_of
-from tests.e2e.closing_support import _superuser, closed_operation, decide, record_preflight, resolve_reports
+from tests.e2e.closing_support import (
+    _superuser,
+    closed_operation,
+    decide,
+    record_preflight,
+    resolve_reports,
+)
 from tests.e2e.conftest import API
 from tests.e2e.tickets_support import (
     children,
@@ -226,7 +232,13 @@ class TestCompleteTheOpenReport:
             pilot, report, payload={**TIMES, "has_finding": True, "description": "Fuga"}
         )
         assert r.status_code == 200
-        assert r.json()["payload"] == {**TIMES, "has_finding": True, "description": "Fuga", "operated_minutes": 90, "actt": "1.5"}
+        assert r.json()["payload"] == {
+            **TIMES,
+            "has_finding": True,
+            "description": "Fuga",
+            "operated_minutes": 90,
+            "actt": "1.5",
+        }
 
     async def test_untouched_keys_survive_a_partial_patch(self, admin, pilot):
         _, report = await self._pending(admin, pilot)
@@ -287,7 +299,9 @@ class TestCompleteTheOpenReport:
         [report] = await children(admin, op, type_code="technical_report")
         assert (await patch(viewer, report, payload=TIMES)).status_code == 403
 
-    async def test_an_unassigned_report_editor_cannot_complete_the_crew_step(self, new_account, admin):
+    async def test_an_unassigned_report_editor_cannot_complete_the_crew_step(
+        self, new_account, admin
+    ):
         editor, _, _ = await new_account(["tickets.view", "tickets.edit.technical_report"])
         op = await operation_with_preflight(admin)
         [report] = await children(admin, op, type_code="technical_report")

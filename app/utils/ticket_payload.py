@@ -342,27 +342,77 @@ BRIEFING_KEYS = frozenset(
         "copilot",
         "alternate",
         "observations",
-        "fbo_processed", "fbo_name", "fbo_services",
-        "fuel_requested", "fuel_quantity",
-        "preflight_maintenance_note", "preflight_airworthy",
+        "fbo_processed",
+        "fbo_name",
+        "fbo_services",
+        "fuel_requested",
+        "fuel_quantity",
+        "preflight_maintenance_note",
+        "preflight_airworthy",
     }
 )
 
-GROUND_BRIEFING_KEYS = frozenset({
-    "aircraft", "aircraft_brand", "aircraft_model", "planned_fuel", "catering", "catering_detail",
-    "fbo_processed", "fbo_name", "fbo_services", "off_base", "passengers", "passengers_adults", "passengers_minors",
-    "passengers_seniors", "passenger_mode", "service_type",
-})
-MAINTENANCE_BRIEFING_KEYS = frozenset({
-    "aircraft", "aircraft_brand", "aircraft_model", "crew_inspection", "preflight_findings",
-    "preflight_detail", "preflight_ata_chapter", "aircraft_reported", "failure_description",
-})
-AVSEC_BRIEFING_KEYS = frozenset({
-    "aircraft", "aircraft_brand", "aircraft_model", "date", "departure_time",
-    "fbo_processed", "fbo_name", "fbo_services", "passengers",
-    "passengers_adults", "passengers_minors", "passengers_seniors", "passenger_mode",
-})
-REPORT_FINDING_KEYS = frozenset({"has_finding", "system", "ata_chapter", "ata_failure_code", "description", "observations", "photo"})
+GROUND_BRIEFING_KEYS = frozenset(
+    {
+        "aircraft",
+        "aircraft_brand",
+        "aircraft_model",
+        "planned_fuel",
+        "catering",
+        "catering_detail",
+        "fbo_processed",
+        "fbo_name",
+        "fbo_services",
+        "off_base",
+        "passengers",
+        "passengers_adults",
+        "passengers_minors",
+        "passengers_seniors",
+        "passenger_mode",
+        "service_type",
+    }
+)
+MAINTENANCE_BRIEFING_KEYS = frozenset(
+    {
+        "aircraft",
+        "aircraft_brand",
+        "aircraft_model",
+        "crew_inspection",
+        "preflight_findings",
+        "preflight_detail",
+        "preflight_ata_chapter",
+        "aircraft_reported",
+        "failure_description",
+    }
+)
+AVSEC_BRIEFING_KEYS = frozenset(
+    {
+        "aircraft",
+        "aircraft_brand",
+        "aircraft_model",
+        "date",
+        "departure_time",
+        "fbo_processed",
+        "fbo_name",
+        "fbo_services",
+        "passengers",
+        "passengers_adults",
+        "passengers_minors",
+        "passengers_seniors",
+        "passenger_mode",
+    }
+)
+REPORT_FINDING_KEYS = frozenset(
+    {
+        "has_finding",
+        "system",
+        "ata_chapter",
+        "ata_failure_code",
+        "description",
+        "observations",
+        "photo",
+    }
+)
 
 
 def visible_payload(
@@ -403,7 +453,11 @@ def visible_payload(
             step = (getattr(field, "step_code", None) or "").strip()
             if step and step in own:
                 continue
-            if not scoped and getattr(field, "edit_permission", None) and field.edit_permission in held:
+            if (
+                not scoped
+                and getattr(field, "edit_permission", None)
+                and field.edit_permission in held
+            ):
                 continue
             if not scoped and not step and not getattr(field, "edit_permission", None):
                 continue

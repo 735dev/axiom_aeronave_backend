@@ -238,7 +238,9 @@ class TestCloseGuards:
         r = await close_operation(ops, op)
         assert r.status_code == 422
 
-    async def test_a_failed_close_leaves_the_operation_open_and_audits_nothing_as_closed(self, ops, pilot):
+    async def test_a_failed_close_leaves_the_operation_open_and_audits_nothing_as_closed(
+        self, ops, pilot
+    ):
         await set_signature(ops)
         op = await ready_operation(ops)
         await make_expense(pilot, op)
@@ -261,7 +263,9 @@ class TestCloseGuards:
 
 
 class TestStamp:
-    async def test_close_stamps_who_when_totals_files_and_folder(self, ops, pilot, accounting, general):
+    async def test_close_stamps_who_when_totals_files_and_folder(
+        self, ops, pilot, accounting, general
+    ):
         await set_signature(ops)
         op = await ready_operation(ops)
         expense = await supported_expense(pilot, op, amount=100)
@@ -320,7 +324,9 @@ class TestStamp:
         await patch(ops, expense, status_code="verified")
         assert (await get_ticket(ops, expense))["closing"] is None
 
-    async def test_changing_the_profile_signature_afterwards_does_not_alter_the_seal(self, ops, general):
+    async def test_changing_the_profile_signature_afterwards_does_not_alter_the_seal(
+        self, ops, general
+    ):
         op = await closed_operation(ops)
         before = (await closing(general, op))["stamp"]["signature_url"]
         await set_signature(general, jpeg_data_url())
@@ -339,7 +345,9 @@ class TestStamp:
 
     async def test_the_stamp_survives_a_listing(self, ops, general):
         op = await closed_operation(ops)
-        rows = (await general.get(f"{API}/tickets/?is_root=true&limit=100&open=false")).json()["data"]
+        rows = (await general.get(f"{API}/tickets/?is_root=true&limit=100&open=false")).json()[
+            "data"
+        ]
         row = next((r for r in rows if r["id"] == op["id"]), None)
         if row is not None:
             assert row["closing"]["signed_by"]

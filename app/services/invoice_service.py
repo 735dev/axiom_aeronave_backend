@@ -99,7 +99,9 @@ class InvoiceService:
             )
         current = await self.repository.for_ticket(ticket.id)
         if current is not None and current.id != invoice.id:
-            raise AdminError("validation", f"{ticket.code} ya está en una factura.", field="ticket_id")
+            raise AdminError(
+                "validation", f"{ticket.code} ya está en una factura.", field="ticket_id"
+            )
         if current is None:
             invoice.lines.append(InvoiceTicket(ticket_id=ticket.id))
             await self.repository.flush()

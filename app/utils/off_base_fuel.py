@@ -15,7 +15,11 @@ RECEIPT_FIELD = "off_base_fuel_file"
 def fuel_receipt_total(payload: dict[str, Any], attachments: Iterable[Any]) -> Decimal:
     receipt_ids = {str(file.id) for file in attachments if file.field_key == RECEIPT_FIELD}
     if not receipt_ids:
-        raise TicketError("validation", "Adjunta un comprobante por cada abastecimiento fuera de base.", RECEIPT_FIELD)
+        raise TicketError(
+            "validation",
+            "Adjunta un comprobante por cada abastecimiento fuera de base.",
+            RECEIPT_FIELD,
+        )
     raw = payload.get(FIELD)
     if not raw:
         # A previous version stored the quantity once, with a single receipt.
@@ -48,4 +52,6 @@ def fuel_receipt_total(payload: dict[str, Any], attachments: Iterable[Any]) -> D
             else:
                 if seen == receipt_ids and total <= AMOUNT_MAX:
                     return total
-    raise TicketError("validation", "Registra los litros de cada comprobante de combustible fuera de base.", FIELD)
+    raise TicketError(
+        "validation", "Registra los litros de cada comprobante de combustible fuera de base.", FIELD
+    )

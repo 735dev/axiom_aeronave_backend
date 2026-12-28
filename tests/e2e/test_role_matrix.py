@@ -12,9 +12,7 @@ from tests.e2e.tickets_support import FUTURE_DAY, make_operation, post_expense, 
 
 
 class TestGeneralOpensTheOperation:
-    async def test_crew_cannot_open_the_operation_but_may_record_its_expense(
-        self, ops, general
-    ):
+    async def test_crew_cannot_open_the_operation_but_may_record_its_expense(self, ops, general):
         refused = await ops.post(
             f"{API}/tickets/",
             json={"type_code": "operation", "title": "No", "payload": {"date": FUTURE_DAY}},
@@ -83,6 +81,7 @@ class TestAdministrationReconcilesThePeriod:
             r = await api.post(f"{API}/reconciliation/close/", json={"period": "1949-04"})
             assert r.status_code == 403
 
+
 async def test_module_permissions_match_each_seeded_role(
     admin, general, accounting, pilot, maintenance, ground, avsec, logged, uniq
 ):
@@ -124,7 +123,8 @@ async def test_module_permissions_match_each_seeded_role(
         held = set(me["permissions"])
         modules = (await api.get(f"{API}/modules/")).json()
         eligible = {
-            module["code"] for module in modules
+            module["code"]
+            for module in modules
             if module["menu_permission"] in held
             or any(code.startswith(module["menu_permission"] + ".") for code in held)
         }
@@ -132,7 +132,10 @@ async def test_module_permissions_match_each_seeded_role(
         for key, path in endpoints.items():
             response = await api.get(path)
             assert response.status_code == (200 if key in allowed else 403), (
-                me["user"]["role_code"], key, response.status_code, response.text
+                me["user"]["role_code"],
+                key,
+                response.status_code,
+                response.text,
             )
 
     # Reference choices remain available in operational forms without opening Catalogs.
@@ -140,21 +143,31 @@ async def test_module_permissions_match_each_seeded_role(
         allowed = await api.get(f"{API}/catalog-items/?catalog=airports&is_active=true")
         assert allowed.status_code == 200
         assert (await api.get(f"{API}/catalog-items/?catalog=airports")).status_code == 403
-    assert (await maintenance.get(f"{API}/catalog-items/?catalog=expense_concepts")).status_code == 403
+    assert (
+        await maintenance.get(f"{API}/catalog-items/?catalog=expense_concepts")
+    ).status_code == 403
     assert (await maintenance.get(f"{API}/catalog-items/?catalog=aircrafts")).status_code == 200
 
 
-async def test_receipt_validation_is_separate_from_ticket_editing(admin, accounting, pilot, maintenance, ground, avsec):
+async def test_receipt_validation_is_separate_from_ticket_editing(
+    admin, accounting, pilot, maintenance, ground, avsec
+):
     op = await make_operation(admin)
     expense = (await post_expense(pilot, op, amount=100)).json()
-    reading = await pilot.post(ticket_url(expense, "extractions/"), json={
-        "fields": [{"key": "amount", "value": 100, "confidence": "high"}]
-    })
+    reading = await pilot.post(
+        ticket_url(expense, "extractions/"),
+        json={"fields": [{"key": "amount", "value": 100, "confidence": "high"}]},
+    )
     assert reading.status_code == 201, reading.text
     path = ticket_url(expense, f"extractions/{reading.json()['id']}/validate/")
     for api in (pilot, maintenance, ground, avsec):
         assert (await api.post(path, json={})).status_code == 403
-        assert (await api.post(ticket_url(expense, "attachments/00000000-0000-0000-0000-000000000000/validate/"), json={})).status_code == 403
+        assert (
+            await api.post(
+                ticket_url(expense, "attachments/00000000-0000-0000-0000-000000000000/validate/"),
+                json={},
+            )
+        ).status_code == 403
     assert (await accounting.post(path, json={})).status_code == 200
 
 

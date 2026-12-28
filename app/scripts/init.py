@@ -269,15 +269,25 @@ async def _restrict_existing_role_permissions(
         held = {permission.code: permission for permission in role.permissions}
         replaced = set()
         for base in ("tickets.view", "tickets.create", "tickets.edit", "tickets.status"):
-            wanted = [grant for grant in data.role_type_grants[code] if grant.startswith(base + ".")]
+            wanted = [
+                grant for grant in data.role_type_grants[code] if grant.startswith(base + ".")
+            ]
             if base not in held or not wanted:
                 continue
             held.update(await permissions.by_codes(wanted))
             replaced.add(base)
         if code in {"maintenance", "ground", "avsec"}:
-            replaced.update(name for name in held if name == "tickets.status" or name.startswith("tickets.status."))
+            replaced.update(
+                name
+                for name in held
+                if name == "tickets.status" or name.startswith("tickets.status.")
+            )
         if code == "avsec":
-            replaced.update(name for name in held if name == "tickets.create" or name.startswith("tickets.create."))
+            replaced.update(
+                name
+                for name in held
+                if name == "tickets.create" or name.startswith("tickets.create.")
+            )
         if code in {"pilot", "copilot"}:
             replaced.update({"invoices.view", "clients.view", "analytics.view"} & held.keys())
         if code in {"admin", "avsec"}:

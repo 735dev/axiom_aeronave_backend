@@ -82,7 +82,9 @@ class TestShape:
         op = await make_operation(general)
         await make_expense(pilot, op, concept="catering", amount=30)
         await make_expense(pilot, op, concept="fuel", amount=500)
-        amounts = [c["amount_base"] for c in (await totals(general, parent_id=op["id"]))["by_concept"]]
+        amounts = [
+            c["amount_base"] for c in (await totals(general, parent_id=op["id"]))["by_concept"]
+        ]
         assert amounts == sorted(amounts, reverse=True)
 
     async def test_a_foreign_currency_expense_is_counted_at_its_frozen_rate(self, general, pilot):
@@ -157,13 +159,17 @@ class TestFilters:
         op = await make_operation(general)
         await make_expense(pilot, op, amount=10, expense_date="2019-03-10")
         await make_expense(pilot, op, amount=20, expense_date="2019-04-10")
-        body = await totals(general, parent_id=op["id"], **{"from": "2019-04-01", "to": "2019-04-30"})
+        body = await totals(
+            general, parent_id=op["id"], **{"from": "2019-04-01", "to": "2019-04-30"}
+        )
         assert body["pending_base"] == 20
 
     async def test_the_last_day_of_the_range_is_included(self, general, pilot):
         op = await make_operation(general)
         await make_expense(pilot, op, amount=10, expense_date="2019-04-30")
-        body = await totals(general, parent_id=op["id"], **{"from": "2019-04-30", "to": "2019-04-30"})
+        body = await totals(
+            general, parent_id=op["id"], **{"from": "2019-04-30", "to": "2019-04-30"}
+        )
         assert body["pending_base"] == 10
 
     async def test_filter_by_aircraft(self, general, pilot):

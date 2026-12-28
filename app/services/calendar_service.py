@@ -83,17 +83,25 @@ class CalendarService:
             seen.add(item)
             unique.append(item)
         if len(unique) > 30:
-            raise AdminError("validation", "Un evento admite hasta 30 usuarios.", field="assignee_ids")
+            raise AdminError(
+                "validation", "Un evento admite hasta 30 usuarios.", field="assignee_ids"
+            )
         if not unique:
             return []
         rows = (
-            await self.repository.session.execute(
-                select(AppUser).where(AppUser.id.in_(unique), AppUser.is_active.is_(True))
+            (
+                await self.repository.session.execute(
+                    select(AppUser).where(AppUser.id.in_(unique), AppUser.is_active.is_(True))
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         found = {row.id: row for row in rows}
         if any(item not in found for item in unique):
-            raise AdminError("validation", "Alguno de esos usuarios no está activo.", field="assignee_ids")
+            raise AdminError(
+                "validation", "Alguno de esos usuarios no está activo.", field="assignee_ids"
+            )
         return [found[item] for item in unique]
 
     @staticmethod
@@ -124,12 +132,20 @@ class CalendarService:
 
     def _may_read_event(self, event: CalendarEvent) -> bool:
         principal = current_principal(self.request)
-        if principal.sees_full_ticket or principal.role_code not in {"maintenance", "pilot", "copilot"}:
+        if principal.sees_full_ticket or principal.role_code not in {
+            "maintenance",
+            "pilot",
+            "copilot",
+        }:
             return True
         own = event.created_by_id == principal.user_id or any(
             row.user_id == principal.user_id for row in event.assignees
         )
-        return own or event.blocks_aircraft or (event.ticket_id is not None and event.title.startswith("Vuelo "))
+        return (
+            own
+            or event.blocks_aircraft
+            or (event.ticket_id is not None and event.title.startswith("Vuelo "))
+        )
 
     async def between(self, start: datetime, end: datetime) -> list[dict]:
         rows = await self.repository.between(_aware(start), _aware(end))
@@ -144,7 +160,9 @@ class CalendarService:
         principal = current_principal(self.request)
         scoped_roles = {"maintenance", "pilot", "copilot"}
         limited = not principal.sees_full_ticket and principal.role_code in scoped_roles
-        own_roles = {principal.role_code} if principal.role_code == "maintenance" else {"pilot", "copilot"}
+        own_roles = (
+            {principal.role_code} if principal.role_code == "maintenance" else {"pilot", "copilot"}
+        )
         for event in events:
             item = self._read(event)
             if event.ticket_id in statuses:
@@ -156,10 +174,18 @@ class CalendarService:
             if limited:
                 duties = [duty for duty in duties if duty["role_code"] in own_roles]
                 gaps = [gap for gap in gaps if gap["role_code"] in own_roles]
-                if principal.role_code == "maintenance" and event.ticket_id and event.title.startswith("Vuelo "):
+                if (
+                    principal.role_code == "maintenance"
+                    and event.ticket_id
+                    and event.title.startswith("Vuelo ")
+                ):
                     item["title"] = event.title.partition(" · ")[0]
                     item["notes"] = None
-                if principal.role_code in {"pilot", "copilot"} and event.blocks_aircraft and event.created_by_id != principal.user_id:
+                if (
+                    principal.role_code in {"pilot", "copilot"}
+                    and event.blocks_aircraft
+                    and event.created_by_id != principal.user_id
+                ):
                     item["notes"] = None
             item["duties"] = duties
             item["gaps"] = gaps
@@ -177,8 +203,10 @@ class CalendarService:
             return {}
         session = self.repository.session
         tickets = (
-            await session.execute(select(Ticket).where(Ticket.id.in_(list(by_ticket))))
-        ).scalars().all()
+            (await session.execute(select(Ticket).where(Ticket.id.in_(list(by_ticket)))))
+            .scalars()
+            .all()
+        )
         open_tickets = [
             ticket for ticket in tickets if ticket.status is None or not ticket.status.is_final
         ]
@@ -193,12 +221,16 @@ class CalendarService:
             found_roles = await session.execute(select(Role).where(Role.id.in_(list(role_ids))))
             roles = {row.id: row for row in found_roles.scalars().all()}
         people = (
-            await session.execute(
-                select(AppUser)
-                .where(AppUser.is_active.is_(True))
-                .order_by(AppUser.full_name, AppUser.id)
+            (
+                await session.execute(
+                    select(AppUser)
+                    .where(AppUser.is_active.is_(True))
+                    .order_by(AppUser.full_name, AppUser.id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         grouped: dict[str, list[FlowUser]] = {}
         for person in people:
             grouped.setdefault(person.role_code, []).append(
@@ -272,11 +304,20 @@ class CalendarService:
 
     async def people(self) -> list[dict]:
         rows = (
-            await self.repository.session.execute(
-                select(AppUser).where(AppUser.is_active.is_(True)).order_by(AppUser.full_name, AppUser.id).limit(500)
+            (
+                await self.repository.session.execute(
+                    select(AppUser)
+                    .where(AppUser.is_active.is_(True))
+                    .order_by(AppUser.full_name, AppUser.id)
+                    .limit(500)
+                )
             )
-        ).scalars().all()
-        return [{"id": row.id, "full_name": row.full_name, "role_name": row.role_name} for row in rows]
+            .scalars()
+            .all()
+        )
+        return [
+            {"id": row.id, "full_name": row.full_name, "role_name": row.role_name} for row in rows
+        ]
 
     async def create(self, data: dict) -> dict:
         self._check_window(data["starts_at"], data.get("ends_at"))

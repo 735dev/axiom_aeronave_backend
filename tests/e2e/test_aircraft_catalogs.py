@@ -42,7 +42,9 @@ class TestCatalogs:
         assert "YV3143" in fleet
 
     async def test_search_inside_the_new_catalogs(self, pilot):
-        data = (await pilot.get(f"{ITEMS}?catalog=aircraft_models&is_active=true&q=cheyen")).json()["data"]
+        data = (await pilot.get(f"{ITEMS}?catalog=aircraft_models&is_active=true&q=cheyen")).json()[
+            "data"
+        ]
         assert [i["code"] for i in data] == ["cheyenne"]
 
 

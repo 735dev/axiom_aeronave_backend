@@ -41,7 +41,9 @@ async def test_real_operation_lifecycle(
         "dosa_noted": True,
     }
     if uses_fbo:
-        instruction = await patch(general, op, payload={"fbo_processed": True, "fbo_name": "caracas_flight_service"})
+        instruction = await patch(
+            general, op, payload={"fbo_processed": True, "fbo_name": "caracas_flight_service"}
+        )
         assert instruction.status_code == 200, instruction.text
     planned = await patch(pilot, op, payload=plan)
     assert planned.status_code == 200, planned.text
@@ -168,18 +170,22 @@ async def test_real_operation_lifecycle(
     assert len(final["stamp"]["signatures"]) == (4 if uses_fbo else 3)
     assert sum(row["amount"] for row in final["expenses"] if row["counts"]) == sum(amounts)
     assert final["stamp"]["files_count"] == len(final["supports"])
-    assert (
-        final["stamp"]["files_count"] == len(receipts) + 2 + sum(
-            expense["payload"].get("concept") != "towing" for expense in expenses
-        )
+    assert final["stamp"]["files_count"] == len(receipts) + 2 + sum(
+        expense["payload"].get("concept") != "towing" for expense in expenses
     )  # passenger document, direct expense, and payment receipts
     assert (await post_expense(accounting, op)).status_code == 409
     # The pilot can retrieve the receipt they submitted, while the
     # administrative expense stays within the accounting role's scope.
     assert (await pilot.get(ticket_url(expenses[0], "attachments/"))).status_code == 404
-    assert (await pilot.get(ticket_url(direct, f"attachments/{receipt['id']}/download/"))).status_code == 200
+    assert (
+        await pilot.get(ticket_url(direct, f"attachments/{receipt['id']}/download/"))
+    ).status_code == 200
     administrative_file = await associate_read(accounting, expenses[0])
-    assert (await accounting.get(ticket_url(expenses[0], f"attachments/{administrative_file['id']}/download/"))).status_code == 200
+    assert (
+        await accounting.get(
+            ticket_url(expenses[0], f"attachments/{administrative_file['id']}/download/")
+        )
+    ).status_code == 200
 
 
 async def associate_read(api, expense):

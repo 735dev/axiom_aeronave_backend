@@ -72,22 +72,27 @@ def test_seed_regimes_and_the_cosas_option():
 
 def test_the_regime_rejects_a_service_it_does_not_list():
     extras = _extras()
-    assert regime_service_problem(
-        {"regime": "rav_91", "service_type": ["baggage", "live_animals"]}, extras
-    ) is None
-    assert regime_service_problem(
-        {"regime": "rav_135", "service_type": ["passengers", "ambulance"]}, extras
-    ) is None
-    assert regime_service_problem(
-        {"regime": "rav_91", "service_type": ["mail"]}, extras
-    ) == ("service_type", REGIME_MISMATCH)
+    assert (
+        regime_service_problem(
+            {"regime": "rav_91", "service_type": ["baggage", "live_animals"]}, extras
+        )
+        is None
+    )
+    assert (
+        regime_service_problem(
+            {"regime": "rav_135", "service_type": ["passengers", "ambulance"]}, extras
+        )
+        is None
+    )
+    assert regime_service_problem({"regime": "rav_91", "service_type": ["mail"]}, extras) == (
+        "service_type",
+        REGIME_MISMATCH,
+    )
     assert regime_service_problem(
         {"regime": "rav_91", "service_type": ["on_demand", "valuables"]}, extras
     ) == ("service_type", REGIME_MISMATCH)
     assert regime_service_problem({"service_type": ["mail"]}, extras) is None
-    assert regime_service_problem(
-        {"regime": "rav_91", "service_type": ["unknown"]}, {}
-    ) is None
+    assert regime_service_problem({"regime": "rav_91", "service_type": ["unknown"]}, {}) is None
 
 
 def test_live_animals_need_one_permit_and_inac_needs_another():

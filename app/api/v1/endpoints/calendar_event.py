@@ -3,7 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.schemas.calendar_event import CalendarEventBody, CalendarEventRead, CalendarEventUpdate, CalendarPerson
+from app.schemas.calendar_event import (
+    CalendarEventBody,
+    CalendarEventRead,
+    CalendarEventUpdate,
+    CalendarPerson,
+)
 from app.services.calendar_service import CalendarService
 from app.services.dependency import get_calendar_service
 
@@ -34,13 +39,17 @@ async def list_people(service: CalendarService = Depends(get_calendar_service)):
 
 
 @router.post("/", response_model=CalendarEventRead, status_code=status.HTTP_201_CREATED)
-async def create_event(data: CalendarEventBody, service: CalendarService = Depends(get_calendar_service)):
+async def create_event(
+    data: CalendarEventBody, service: CalendarService = Depends(get_calendar_service)
+):
     return await service.create(data.model_dump())
 
 
 @router.patch("/{event_id}/", response_model=CalendarEventRead)
 async def update_event(
-    event_id: UUID, data: CalendarEventUpdate, service: CalendarService = Depends(get_calendar_service)
+    event_id: UUID,
+    data: CalendarEventUpdate,
+    service: CalendarService = Depends(get_calendar_service),
 ):
     return await service.update(event_id, data.model_dump(exclude_unset=True))
 

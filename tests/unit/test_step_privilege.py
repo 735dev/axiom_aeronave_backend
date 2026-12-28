@@ -24,7 +24,11 @@ def field(key, **extra):
 
 def test_decide_any_may_write_a_step_field_locked_to_another_role():
     fields = [
-        field("corrective_action", step_code="diagnosis", edit_permission="tickets.edit.technical_report"),
+        field(
+            "corrective_action",
+            step_code="diagnosis",
+            edit_permission="tickets.edit.technical_report",
+        ),
         field("route_note", edit_permission="operations.request"),
     ]
     held = held_for_step_write(frozenset({PERM_DECIDE_ANY}), fields)
@@ -66,7 +70,11 @@ def test_decide_any_does_not_open_a_loose_field_sharing_the_step_permission():
 
 def test_the_step_role_still_cannot_write_a_field_it_does_not_hold():
     fields = [
-        field("corrective_action", step_code="diagnosis", edit_permission="tickets.edit.technical_report"),
+        field(
+            "corrective_action",
+            step_code="diagnosis",
+            edit_permission="tickets.edit.technical_report",
+        ),
     ]
     held = held_for_step_write(frozenset({"tickets.edit"}), fields)
     result = validate_payload(

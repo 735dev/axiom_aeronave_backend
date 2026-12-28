@@ -13,15 +13,11 @@ def test_people_and_cargo_do_not_share_a_flight():
         "service_type",
         "Personas y carga no van en el mismo vuelo.",
     )
-    assert service_problem(
-        {"regime": "rav_135", "service_type": ["passengers", "cargo"]}
-    ) == mixed
-    assert service_problem(
-        {"regime": "rav_91", "service_type": ["passengers", "cargo_mail"]}
-    ) == mixed
-    assert service_problem(
-        {"regime": "rav_91", "service_type": ["passengers", "mail"]}
-    ) is None
+    assert service_problem({"regime": "rav_135", "service_type": ["passengers", "cargo"]}) == mixed
+    assert (
+        service_problem({"regime": "rav_91", "service_type": ["passengers", "cargo_mail"]}) == mixed
+    )
+    assert service_problem({"regime": "rav_91", "service_type": ["passengers", "mail"]}) is None
     assert service_problem(
         {"regime": "rav_135", "service_type": ["passengers"]}, passenger_count=0
     ) == (
@@ -29,7 +25,9 @@ def test_people_and_cargo_do_not_share_a_flight():
         "Este servicio lleva personas. Indica el nombre y el documento de cada una "
         "antes de crear el ticket.",
     )
-    assert service_problem({"regime": "rav_135", "service_type": ["cargo"]}, passenger_count=0) is None
+    assert (
+        service_problem({"regime": "rav_135", "service_type": ["cargo"]}, passenger_count=0) is None
+    )
 
 
 def test_the_tail_is_free_between_arrival_and_the_overnight():

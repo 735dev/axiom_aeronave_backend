@@ -38,9 +38,9 @@ def visible_ticket_clause(principal: Principal):
     if codes is not None and not codes:
         return false()
     visible = (
-        true() if codes is None else Ticket.type_id.in_(
-            select(TicketType.id).where(TicketType.code.in_(sorted(codes)))
-        )
+        true()
+        if codes is None
+        else Ticket.type_id.in_(select(TicketType.id).where(TicketType.code.in_(sorted(codes))))
     )
     if principal.role_code in {"pilot", "copilot", "ground"} and not principal.sees_full_ticket:
         expense = select(TicketType.id).where(TicketType.code == "expense")

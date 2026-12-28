@@ -63,9 +63,7 @@ async def _upgrade(session: AsyncSession, report: SeedReport) -> None:
         for code, rules in wanted.items():
             if code not in rows or rows[code]["advance_rules"]:
                 continue
-            if any(
-                rule.get("step_code") and rule["step_code"] not in step_codes for rule in rules
-            ):
+            if any(rule.get("step_code") and rule["step_code"] not in step_codes for rule in rules):
                 continue
             if any(rule.get("field_key") and rule["field_key"] not in field_keys for rule in rules):
                 continue

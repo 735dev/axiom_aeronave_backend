@@ -65,7 +65,9 @@ async def test_operation_receipts_have_specific_owner_and_document_type(pilot, g
     assert (await upload(pilot, op, field_key="fuel_slip_file")).status_code == 403
     fuel = await attach(ground, op, field_key="fuel_slip_file")
     assert fuel["files"][-1]["document_type"] == "soporte_combustible"
-    denied = await pilot.delete(f"/api/v1/tickets/{op['id']}/attachments/{fuel['files'][-1]['id']}/")
+    denied = await pilot.delete(
+        f"/api/v1/tickets/{op['id']}/attachments/{fuel['files'][-1]['id']}/"
+    )
     assert denied.status_code == 403
     invoice = await attach(ground, op, field_key="cost_invoice")
     assert invoice["files"][-1]["document_type"] == "factura_suministros"
@@ -76,7 +78,9 @@ async def test_operation_receipts_have_specific_owner_and_document_type(pilot, g
     assert (await upload(ground, op, field_key="cost_invoice")).status_code == 422
 
 
-async def test_person_documents_without_a_client_are_linked_to_the_manifest(general, pilot, ground, maintenance):
+async def test_person_documents_without_a_client_are_linked_to_the_manifest(
+    general, pilot, ground, maintenance
+):
     op = await make_operation(general)
     passenger = person("Persona sin cliente")
     result = await put(general, op, [passenger])
@@ -86,10 +90,16 @@ async def test_person_documents_without_a_client_are_linked_to_the_manifest(gene
     assert evidence["document_type"] == "documento_pasajero"
     for viewer in (ground, maintenance):
         scoped = await viewer.get(f"/api/v1/tickets/{op['id']}/")
-        assert scoped.status_code == 200 and evidence["id"] not in {file["id"] for file in scoped.json()["files"]}
+        assert scoped.status_code == 200 and evidence["id"] not in {
+            file["id"] for file in scoped.json()["files"]
+        }
         listed = await viewer.get(f"/api/v1/tickets/{op['id']}/attachments/")
-        assert listed.status_code == 200 and evidence["id"] not in {file["id"] for file in listed.json()}
-        assert (await viewer.get(f"/api/v1/tickets/{op['id']}/attachments/{evidence['id']}/download/")).status_code == 404
+        assert listed.status_code == 200 and evidence["id"] not in {
+            file["id"] for file in listed.json()
+        }
+        assert (
+            await viewer.get(f"/api/v1/tickets/{op['id']}/attachments/{evidence['id']}/download/")
+        ).status_code == 404
     passenger["documents"] = [
         {"kind": "cedula", "number": passenger["document"], "attachment_id": evidence["id"]}
     ]
@@ -194,4 +204,6 @@ async def test_administration_associates_the_receipt_uploaded_by_the_pilot(pilot
     linked = await administration.post(url, json={"file_id": receipt["id"]})
     assert linked.status_code == 200, linked.text
     assert linked.json()["files"][0]["storage"]["document_id"] == receipt["storage"]["document_id"]
-    assert not financial.intersection(b["kind"] for b in (await closing(administration, op))["blockers"])
+    assert not financial.intersection(
+        b["kind"] for b in (await closing(administration, op))["blockers"]
+    )

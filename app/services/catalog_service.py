@@ -75,21 +75,34 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
             if catalog not in {None, "airports"}:
                 # The form dropdowns request one explicit catalogue with active items only.
                 if active is not True:
-                    raise TicketError("forbidden", "La tripulación solo administra el catálogo de aeropuertos.")
+                    raise TicketError(
+                        "forbidden", "La tripulación solo administra el catálogo de aeropuertos."
+                    )
                 return {"catalog": catalog, "is_active": True}
             allowed: dict[str, Any] = {"catalog": "airports"}
             if active is not None:
                 allowed["is_active"] = active
             return allowed
         if self._aircraft_only():
-            fleet_catalogs = {"aircrafts", "aircraft_brands", "aircraft_models", SHEETS_CATALOG, "aircraft_statuses"}
+            fleet_catalogs = {
+                "aircrafts",
+                "aircraft_brands",
+                "aircraft_models",
+                SHEETS_CATALOG,
+                "aircraft_statuses",
+            }
             if catalog is None:
                 # The default list opens the fleet. Item reads and updates must
                 # also reach the sheets that hold each aircraft's condition.
-                return {**applied, "catalog": sorted(fleet_catalogs) if filters is None else "aircrafts"}
+                return {
+                    **applied,
+                    "catalog": sorted(fleet_catalogs) if filters is None else "aircrafts",
+                }
             if catalog not in fleet_catalogs:
                 if active is not True:
-                    raise TicketError("forbidden", "Mantenimiento solo administra el catálogo de aeronaves.")
+                    raise TicketError(
+                        "forbidden", "Mantenimiento solo administra el catálogo de aeronaves."
+                    )
                 return {"catalog": catalog, "is_active": True}
         if not {"catalogs.view", "catalogs.manage"} & self.principal.permissions:
             return {**applied, "is_active": True}
@@ -410,9 +423,7 @@ class CatalogService(BulkImportMixin, ProjectService[CatalogItem]):
     async def _brand_code(self, extra: object) -> str:
         code = str(extra or "").strip()
         if not code:
-            raise AdminError(
-                "validation", "El modelo tiene que indicar su marca.", field="extra"
-            )
+            raise AdminError("validation", "El modelo tiene que indicar su marca.", field="extra")
         brand = await self.repository.get_by_catalog_code("aircraft_brands", code)
         if brand is None or not brand.is_active:
             raise AdminError("validation", "Esa marca no está en el catálogo.", field="extra")

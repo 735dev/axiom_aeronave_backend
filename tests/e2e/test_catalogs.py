@@ -53,7 +53,8 @@ class TestCatalogItemsRead:
 
     async def test_sorted_by_sort_order(self, pilot):
         orders = [
-            i["sort_order"] for i in (await pilot.get(f"{ITEMS}?catalog=aircrafts&is_active=true")).json()["data"]
+            i["sort_order"]
+            for i in (await pilot.get(f"{ITEMS}?catalog=aircrafts&is_active=true")).json()["data"]
         ]
         assert orders == sorted(orders)
 
@@ -101,7 +102,9 @@ class TestCatalogItemsWrite:
             await pilot.post(ITEMS, json={"catalog": "units", "name": "Galón"})
         ).status_code == 403
         aircraft = await find(admin, "aircrafts", "YV2323")
-        assert (await pilot.patch(f"{ITEMS}{aircraft['id']}/", json={"name": "xx"})).status_code == 403
+        assert (
+            await pilot.patch(f"{ITEMS}{aircraft['id']}/", json={"name": "xx"})
+        ).status_code == 403
         assert (await pilot.delete(f"{ITEMS}{ZERO}/")).status_code == 403
 
     async def test_catalogs_view_cannot_write(self, new_account):
@@ -467,10 +470,16 @@ class TestReferentialProtection:
 
 
 async def test_pilot_can_set_and_clear_runway_length(pilot, uniq):
-    airport = await pilot.post(ITEMS, json={
-        "catalog": "airports", "code": uniq("RW").upper(), "name": "Pista de prueba",
-        "extra": "domestic", "runway_length_m": 1500,
-    })
+    airport = await pilot.post(
+        ITEMS,
+        json={
+            "catalog": "airports",
+            "code": uniq("RW").upper(),
+            "name": "Pista de prueba",
+            "extra": "domestic",
+            "runway_length_m": 1500,
+        },
+    )
     assert airport.status_code == 201, airport.text
     assert airport.json()["runway_length_m"] == 1500
     path = f"{ITEMS}{airport.json()['id']}/"

@@ -47,9 +47,15 @@ class AttachmentRepository(AuditedRepository[TicketAttachment]):
         allowed_files = true()
         if principal.role_code == "maintenance" and not principal.sees_full_ticket:
             types = select(TicketType.id).where(TicketType.code == "hangar_incident")
-            allowed_files = or_(Ticket.type_id.in_(types), TicketAttachment.field_key == "photo", TicketAttachment.document_type == "evidencia_tecnica")
+            allowed_files = or_(
+                Ticket.type_id.in_(types),
+                TicketAttachment.field_key == "photo",
+                TicketAttachment.document_type == "evidencia_tecnica",
+            )
         elif principal.role_code in {"pilot", "copilot"} and not principal.sees_full_ticket:
-            allowed_files = TicketAttachment.field_key.is_distinct_from("payment_proof") & (TicketAttachment.document_type != "pago_gasto")
+            allowed_files = TicketAttachment.field_key.is_distinct_from("payment_proof") & (
+                TicketAttachment.document_type != "pago_gasto"
+            )
         doubtful = TicketExtraction.fields.contains([{"confidence": "low"}])
         return (
             select(TicketAttachment)

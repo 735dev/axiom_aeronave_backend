@@ -65,7 +65,9 @@ def _same_sheet(raw: str | None, wanted: str) -> bool:
     return isinstance(current, dict) and current == target
 
 
-async def _upsert(repo: CatalogItemRepository, catalog: str, item: dict[str, Any], report: SeedReport) -> None:
+async def _upsert(
+    repo: CatalogItemRepository, catalog: str, item: dict[str, Any], report: SeedReport
+) -> None:
     payload = {
         "name": item["name"],
         "extra": item.get("extra"),
@@ -91,7 +93,9 @@ async def _upsert(repo: CatalogItemRepository, catalog: str, item: dict[str, Any
     report.add(f"{catalog}_updated")
 
 
-async def _retire(repo: CatalogItemRepository, catalog: str, codes: tuple[str, ...], report: SeedReport) -> None:
+async def _retire(
+    repo: CatalogItemRepository, catalog: str, codes: tuple[str, ...], report: SeedReport
+) -> None:
     for code in codes:
         current = await repo.get_by_catalog_code(catalog, code)
         if current is None or not current.is_active:
@@ -140,10 +144,19 @@ async def _fleet(session: AsyncSession, report: SeedReport) -> None:
                 }
             )
             report.add("aircraft_sheets")
-        elif not _same_sheet(sheet.extra, extra) or sheet.name != aircraft["code"] or not sheet.is_active:
+        elif (
+            not _same_sheet(sheet.extra, extra)
+            or sheet.name != aircraft["code"]
+            or not sheet.is_active
+        ):
             await repo.update(
                 sheet.id,
-                {"name": aircraft["code"], "extra": extra, "is_active": True, "sort_order": aircraft["sort_order"]},
+                {
+                    "name": aircraft["code"],
+                    "extra": extra,
+                    "is_active": True,
+                    "sort_order": aircraft["sort_order"],
+                },
             )
             report.add("aircraft_sheets_updated")
     await _retire(repo, "aircrafts", RETIRED_TAILS, report)
@@ -169,9 +182,7 @@ async def _catalogs(session: AsyncSession, report: SeedReport) -> None:
     named = {broker["code"] for broker in BROKERS}
     demos = tuple(code for code in await repo.items_by_code("fuel_suppliers") if code not in named)
     await _retire(repo, "fuel_suppliers", demos, report)
-    others = tuple(
-        code for code in (await repo.items_by_code("fbos")) if code != FBO["code"]
-    )
+    others = tuple(code for code in (await repo.items_by_code("fbos")) if code != FBO["code"])
     await _retire(repo, "fbos", others, report)
 
 

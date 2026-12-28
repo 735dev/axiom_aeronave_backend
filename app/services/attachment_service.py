@@ -122,12 +122,21 @@ class AttachmentService(ProjectService[TicketAttachment]):
 
     def _may_read_file(self, ticket: Ticket, file: TicketAttachment) -> bool:
         principal = self.principal
-        return can_view_attachment(file, principal.permissions, role_code=principal.role_code,
-                                   type_code=ticket.type.code, sees_full=principal.sees_full_ticket)
+        return can_view_attachment(
+            file,
+            principal.permissions,
+            role_code=principal.role_code,
+            type_code=ticket.type.code,
+            sees_full=principal.sees_full_ticket,
+        )
 
     async def list_for_ticket(self, id) -> list[TicketAttachment]:  # noqa: A002
         ticket = await self.tickets.visible_ticket(id)
-        return [file for file in await self.repository.live_of_ticket(ticket.id) if self._may_read_file(ticket, file)]
+        return [
+            file
+            for file in await self.repository.live_of_ticket(ticket.id)
+            if self._may_read_file(ticket, file)
+        ]
 
     async def _attachment(self, ticket_id, attachment_id) -> tuple[Ticket, TicketAttachment]:
         ticket = await self.tickets.visible_ticket(ticket_id)
@@ -195,7 +204,8 @@ class AttachmentService(ProjectService[TicketAttachment]):
             and field.key not in {"cost_invoice", "fuel_slip_file"}
         ):
             raise AttachmentError(
-                "forbidden", "Sin FBO, apoyo en tierra adjunta los comprobantes de combustible y costos."
+                "forbidden",
+                "Sin FBO, apoyo en tierra adjunta los comprobantes de combustible y costos.",
             )
         if (
             ticket.type.code == "operation"
@@ -212,7 +222,11 @@ class AttachmentService(ProjectService[TicketAttachment]):
             "per_diem_invoice",
             "cost_invoice",
         }:
-            required = "operations.ground" if field.key in {"cost_invoice", "fuel_slip_file"} else "operations.crew"
+            required = (
+                "operations.ground"
+                if field.key in {"cost_invoice", "fuel_slip_file"}
+                else "operations.crew"
+            )
             can_decide = {"tickets.edit", "tickets.decide_any"}.issubset(actor.permissions)
             if required not in actor.permissions and not can_decide:
                 raise AttachmentError("forbidden", "Este comprobante corresponde a otro rol.")
@@ -220,7 +234,11 @@ class AttachmentService(ProjectService[TicketAttachment]):
                 raise AttachmentError(
                     "validation", "La factura de suministros aplica cuando no hay FBO."
                 )
-        if ticket.type.code == "expense" and field.key == "payment_proof" and "reconciliation.close" not in actor.permissions:
+        if (
+            ticket.type.code == "expense"
+            and field.key == "payment_proof"
+            and "reconciliation.close" not in actor.permissions
+        ):
             raise AttachmentError("forbidden", "Administración adjunta el comprobante del pago.")
         digest = hashlib.sha256(content).hexdigest()
 
@@ -293,7 +311,9 @@ class AttachmentService(ProjectService[TicketAttachment]):
     async def link_operation_receipt(self, id: UUID, file_id: UUID) -> Ticket:
         """Reuse a single archived original, with an explicit reference on the expense."""
         if "reconciliation.close" not in self.principal.permissions:
-            raise AttachmentError("forbidden", "Administración asocia los comprobantes a los gastos.")
+            raise AttachmentError(
+                "forbidden", "Administración asocia los comprobantes a los gastos."
+            )
         visible = await self.tickets.visible_ticket(id)
         if visible.type.code != "expense" or not visible.parent_id:
             raise AttachmentError("validation", "Selecciona un gasto asociado a una operación.")
@@ -549,7 +569,9 @@ class AttachmentService(ProjectService[TicketAttachment]):
         if attachment is None or not self._may_read_file(ticket, attachment):
             raise NotFoundException("archivo no encontrado")
         if not manages_ticket and attachment.uploaded_by_id != self.principal.user_id:
-            raise AttachmentError("forbidden", "Solo puedes quitar comprobantes que hayas adjuntado.")
+            raise AttachmentError(
+                "forbidden", "Solo puedes quitar comprobantes que hayas adjuntado."
+            )
         if ticket.type.code == "operation":
             if await self.repository.expense_reference(ticket.id, attachment.document_id):
                 raise AttachmentError(

@@ -45,15 +45,22 @@ def base_fuel_pending(payload: dict[str, Any], decisions: list[Any]) -> bool:
     )
 
 
-def preflight_required(payload: dict[str, Any], decisions: list[Any], *, linked_arrival: bool = False) -> bool:
+def preflight_required(
+    payload: dict[str, Any], decisions: list[Any], *, linked_arrival: bool = False
+) -> bool:
     """Keep the recorded history of flights that predate the prevuelo workflow."""
     if isinstance(payload.get("preflight_findings"), list) or any(
         item.step_code == "preflight" for item in decisions
     ):
         return True
     return not (
-        payload.get("actual_departure") or payload.get("actual_arrival") or linked_arrival
-        or any(item.step_code == "requirements" and item.decision == DecisionValue.DONE.value for item in decisions)
+        payload.get("actual_departure")
+        or payload.get("actual_arrival")
+        or linked_arrival
+        or any(
+            item.step_code == "requirements" and item.decision == DecisionValue.DONE.value
+            for item in decisions
+        )
     )
 
 
@@ -69,5 +76,7 @@ def preflight_problem(payload: dict[str, Any], decisions: list[Any]) -> str | No
     ):
         return "Registra la verificación de prevuelo de la tripulación antes de confirmar el vuelo."
     if payload.get("preflight_findings") and not clearance_granted(payload, decisions):
-        return "Vuelo bloqueado: falta el visto bueno de mantenimiento para las novedades de prevuelo."
+        return (
+            "Vuelo bloqueado: falta el visto bueno de mantenimiento para las novedades de prevuelo."
+        )
     return None

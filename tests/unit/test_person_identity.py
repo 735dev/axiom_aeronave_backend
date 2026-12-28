@@ -45,7 +45,9 @@ def test_a_foreign_person_needs_a_passport_number():
 def test_an_international_flight_needs_passport_number_and_expiry_for_everyone():
     assert "pasaporte" in issue(international=True)
     assert "vencimiento" in issue(international=True, passport_number="AB123456")
-    assert issue(international=True, passport_number="AB123456", passport_expires_on=EXPIRES) is None
+    assert (
+        issue(international=True, passport_number="AB123456", passport_expires_on=EXPIRES) is None
+    )
 
 
 def test_a_passport_must_still_be_valid_on_the_trip():

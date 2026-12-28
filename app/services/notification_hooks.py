@@ -9,7 +9,13 @@ whose notice is written independently (see `NotificationService.on_close_blocked
 from __future__ import annotations
 
 from app.services.notification_service import NotificationService
-from app.config.notifications import NotificationKind, ROLE_MAINTENANCE, ROLE_PILOT, ROLE_COPILOT, ROLE_EXECUTIVE
+from app.config.notifications import (
+    NotificationKind,
+    ROLE_MAINTENANCE,
+    ROLE_PILOT,
+    ROLE_COPILOT,
+    ROLE_EXECUTIVE,
+)
 from app.models.ticket import Ticket
 from app.services.ticket_hooks import TICKET_HOOKS, TicketContext, TicketEvent
 
@@ -50,7 +56,9 @@ def _preflight_notice_body(ticket: Ticket, *, evaluation: bool = False) -> str:
         if key in fields
     }
     findings = payload.get("preflight_findings") or []
-    categories = ", ".join(labels.get("preflight_findings", {}).get(code, code) for code in findings)
+    categories = ", ".join(
+        labels.get("preflight_findings", {}).get(code, code) for code in findings
+    )
     chapter = payload.get("preflight_ata_chapter")
     aircraft = payload.get("aircraft") or ticket.aircraft_code
     parts = [ticket.code]
@@ -70,24 +78,53 @@ def _preflight_notice_body(ticket: Ticket, *, evaluation: bool = False) -> str:
 async def notify_decision(context: TicketContext) -> None:
     ticket = context.ticket
     decision = context.extra.get("decision")
-    if decision != "done" and not (decision == "rejected" and context.extra.get("step_code") == "preflight_clearance"):
+    if decision != "done" and not (
+        decision == "rejected" and context.extra.get("step_code") == "preflight_clearance"
+    ):
         return
     payload = ticket.payload or {}
     step = context.extra.get("step_code")
     service = _notifier(context)
-    if ticket.type.code == "operation" and step == "preflight" and payload.get("preflight_findings"):
-        await service.notify(NotificationKind.TECHNICAL_REPORT, "Novedades de prevuelo: vuelo pendiente de visto bueno",
-                             _preflight_notice_body(ticket), ticket,
-                             roles=await service._roles([ROLE_MAINTENANCE]))
+    if (
+        ticket.type.code == "operation"
+        and step == "preflight"
+        and payload.get("preflight_findings")
+    ):
+        await service.notify(
+            NotificationKind.TECHNICAL_REPORT,
+            "Novedades de prevuelo: vuelo pendiente de visto bueno",
+            _preflight_notice_body(ticket),
+            ticket,
+            roles=await service._roles([ROLE_MAINTENANCE]),
+        )
     elif ticket.type.code == "operation" and step == "preflight_clearance":
-        await service.notify(NotificationKind.AIRCRAFT_AVAILABLE if decision == "done" else NotificationKind.TECHNICAL_REPORT,
-                             "Visto bueno de prevuelo registrado" if decision == "done" else "Vuelo sin autorización de mantenimiento",
-                             _preflight_notice_body(ticket, evaluation=True), ticket,
-                             roles=await service._roles([ROLE_PILOT, ROLE_COPILOT, ROLE_EXECUTIVE]))
-    elif ticket.type.code == "technical_report" and step == "report" and payload.get("has_finding") is True:
-        await service.notify(NotificationKind.TECHNICAL_REPORT, "Novedad de la aeronave después del vuelo",
-                             f"{ticket.parent_code or ticket.code} · {payload.get('description') or ''}", ticket,
-                             roles=await service._roles([ROLE_MAINTENANCE]))
+        await service.notify(
+            (
+                NotificationKind.AIRCRAFT_AVAILABLE
+                if decision == "done"
+                else NotificationKind.TECHNICAL_REPORT
+            ),
+            (
+                "Visto bueno de prevuelo registrado"
+                if decision == "done"
+                else "Vuelo sin autorización de mantenimiento"
+            ),
+            _preflight_notice_body(ticket, evaluation=True),
+            ticket,
+            roles=await service._roles([ROLE_PILOT, ROLE_COPILOT, ROLE_EXECUTIVE]),
+        )
+    elif (
+        ticket.type.code == "technical_report"
+        and step == "report"
+        and payload.get("has_finding") is True
+    ):
+        await service.notify(
+            NotificationKind.TECHNICAL_REPORT,
+            "Novedad de la aeronave después del vuelo",
+            f"{ticket.parent_code or ticket.code} · {payload.get('description') or ''}",
+            ticket,
+            roles=await service._roles([ROLE_MAINTENANCE]),
+        )
 
 
 def register() -> None:

@@ -56,10 +56,14 @@ def role_progress(members: list[Ticket]) -> list[RoleProgress]:
         expense = getattr(ticket.type, "code", None) == "expense"
         payload = getattr(ticket, "payload", None) or {}
         for step in ticket.type.steps:
-            preflight_pending = step.code == "preflight" and preflight_required(payload, ticket.decisions)
+            preflight_pending = step.code == "preflight" and preflight_required(
+                payload, ticket.decisions
+            )
             if preflight_pending and preflight_problem(payload, ticket.decisions):
                 done.discard(step.code)
-            clearance_pending = step.code == "preflight_clearance" and bool(payload.get("preflight_findings"))
+            clearance_pending = step.code == "preflight_clearance" and bool(
+                payload.get("preflight_findings")
+            )
             if clearance_pending and not clearance_granted(payload, ticket.decisions):
                 done.discard(step.code)
             if root and step.requires_signature and step.code not in signed:
@@ -172,10 +176,26 @@ def blockers(
                         role_name=role_label(step),
                     )
                 )
-        elif step.code == "preflight_clearance" and (getattr(root, "payload", None) or {}).get("preflight_findings") and not clearance_granted(root.payload, root.decisions):
-            found.append(Blocker(BlockerKind.PENDING_STEP, root.id, root.code, step.name, step_code=step.code))
-        elif step.code == "preflight" and preflight_required(getattr(root, "payload", None) or {}, root.decisions) and preflight_problem(getattr(root, "payload", None) or {}, root.decisions):
-            found.append(Blocker(BlockerKind.PENDING_STEP, root.id, root.code, step.name, step_code=step.code))
+        elif (
+            step.code == "preflight_clearance"
+            and (getattr(root, "payload", None) or {}).get("preflight_findings")
+            and not clearance_granted(root.payload, root.decisions)
+        ):
+            found.append(
+                Blocker(
+                    BlockerKind.PENDING_STEP, root.id, root.code, step.name, step_code=step.code
+                )
+            )
+        elif (
+            step.code == "preflight"
+            and preflight_required(getattr(root, "payload", None) or {}, root.decisions)
+            and preflight_problem(getattr(root, "payload", None) or {}, root.decisions)
+        ):
+            found.append(
+                Blocker(
+                    BlockerKind.PENDING_STEP, root.id, root.code, step.name, step_code=step.code
+                )
+            )
         elif step.required and step.code not in done:
             found.append(
                 Blocker(

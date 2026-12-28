@@ -103,6 +103,7 @@ def can_view_attachment(
         return file.field_key != "payment_proof" and file.document_type != "pago_gasto"
     return True
 
+
 # Financial documents already archived by the crew or ground support.
 OPERATION_RECEIPT_CONCEPTS = {
     "pago_dosa": frozenset({"dosa"}),

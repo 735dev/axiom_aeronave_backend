@@ -41,7 +41,8 @@ def run(incoming, *, catalogs=None, owners=None, existing=None):
         existing=existing,
         creating=False,
         held=frozenset(),
-        catalogs=catalogs or {"fbos": {"caracas_flight_service"}, "fbo_services": {"cfs__handling"}},
+        catalogs=catalogs
+        or {"fbos": {"caracas_flight_service"}, "fbo_services": {"cfs__handling"}},
         service_owners=owners,
     )
 

@@ -57,8 +57,11 @@ async def test_ground_fuel_and_preflight_approval_then_postflight_report(
         assert not {"origin", "destination", "return_airport"}.intersection(scoped["payload"])
         assert all(relation["kind"] != "airport" for relation in scoped["relations"])
         timeline = (await viewer.get(f"{API}/tickets/{op['id']}/history/?limit=100")).json()["data"]
-        assert all(change["field"] not in {"origin", "destination", "departure_time"}
-                   for event in timeline for change in event["changes"])
+        assert all(
+            change["field"] not in {"origin", "destination", "departure_time"}
+            for event in timeline
+            for change in event["changes"]
+        )
 
     assert (await decide(pilot, op, "planning")).status_code == 201
     preflight = await patch(
@@ -98,7 +101,10 @@ async def test_ground_fuel_and_preflight_approval_then_postflight_report(
     approved = await decide(maintenance, op, "preflight_clearance")
     assert approved.status_code == 201, approved.text
     crew_notices = await pilot.get(f"{API}/notifications/", params={"limit": 100})
-    assert any("Visto bueno de prevuelo registrado" in item["title"] for item in crew_notices.json()["data"])
+    assert any(
+        "Visto bueno de prevuelo registrado" in item["title"]
+        for item in crew_notices.json()["data"]
+    )
     recorded = await patch(
         pilot, op, payload={"actual_departure": "08:00", "actual_arrival": "08:30"}
     )
@@ -117,7 +123,10 @@ async def test_ground_fuel_and_preflight_approval_then_postflight_report(
     assert viewed.json()["payload"]["description"] == "Novedad de prueba"
     assert viewed.json()["payload"]["ata_chapter"] == "72"
     notices = await maintenance.get(f"{API}/notifications/", params={"limit": 100})
-    assert any("Novedad de la aeronave después del vuelo" in item["title"] for item in notices.json()["data"])
+    assert any(
+        "Novedad de la aeronave después del vuelo" in item["title"]
+        for item in notices.json()["data"]
+    )
     assert (await decide(maintenance, report, "diagnosis")).status_code == 201
 
 
@@ -139,7 +148,9 @@ async def test_payment_receipt_required(pilot, logged, payment_method):
 async def test_payment_method_required_only_when_verifying(pilot, logged, method):
     administration, _ = await logged("admin@transvalor.com")
     op = await make_operation(pilot)
-    expense = await make_expense(administration, op, **({"payment_method": method} if method is not None else {}))
+    expense = await make_expense(
+        administration, op, **({"payment_method": method} if method is not None else {})
+    )
     await attach(administration, expense, "factura.pdf", field_key="support")
     for result in (
         await decide(administration, expense, "verify"),
@@ -147,7 +158,9 @@ async def test_payment_method_required_only_when_verifying(pilot, logged, method
     ):
         assert result.status_code == 422 and "medio de pago" in result.json()["detail"]
     await attach(administration, expense, "recibido.png", field_key="payment_proof")
-    result = await patch(administration, expense, payload={"payment_method": "cash"}, status_code="verified")
+    result = await patch(
+        administration, expense, payload={"payment_method": "cash"}, status_code="verified"
+    )
     assert result.status_code == 200 and result.json()["status_code"] == "verified", result.text
     proof = next(file for file in result.json()["files"] if file["document_type"] == "pago_gasto")
     assert proof.get("extraction") is None
@@ -174,8 +187,16 @@ async def test_authorization_and_invoice_review_precede_payment(pilot, logged, d
     assert (await director.post(ticket_url(expense, "authorize/"), json={})).status_code == 200
     response = await decide(administration, expense, "verify")
     assert response.status_code == 422 and "lectura" in response.json()["detail"]
-    pinned = {"amount": 800, "currency": "USD", "expense_date": expense["accounting_date"], "concept": "fuel"}
-    fields = [{"key": field["key"], "value": pinned.get(field["key"], field["value"])} for field in receipt["extraction"]["fields"]]
+    pinned = {
+        "amount": 800,
+        "currency": "USD",
+        "expense_date": expense["accounting_date"],
+        "concept": "fuel",
+    }
+    fields = [
+        {"key": field["key"], "value": pinned.get(field["key"], field["value"])}
+        for field in receipt["extraction"]["fields"]
+    ]
     validated = await administration.post(
         ticket_url(expense, f"attachments/{receipt['id']}/validate/"),
         json={"fields": fields, "confirmed": [field["key"] for field in fields]},
@@ -185,7 +206,9 @@ async def test_authorization_and_invoice_review_precede_payment(pilot, logged, d
     assert response.status_code == 422 and "medio de pago" in response.json()["detail"]
     await record_payment(administration, expense)
     response = await decide(administration, expense, "verify")
-    assert response.status_code == 201 and response.json()["status_code"] == "verified", response.text
+    assert (
+        response.status_code == 201 and response.json()["status_code"] == "verified"
+    ), response.text
 
 
 async def test_return_and_alternates_survive_pilot_route_edits(pilot):
@@ -239,15 +262,24 @@ async def test_multiple_foreign_fuel_receipts_have_individual_quantities(pilot, 
     import json
 
     op = await make_operation(pilot)
-    assert (await patch(pilot, op, payload={"off_base": True, "planned_fuel": 100})).status_code == 200
+    assert (
+        await patch(pilot, op, payload={"off_base": True, "planned_fuel": 100})
+    ).status_code == 200
     assert (await decide(pilot, op, "planning")).status_code == 201
     assert (await upload(ground, op, field_key="off_base_fuel_file")).status_code == 403
     first = (await attach(pilot, op, "foraneo-1.pdf", field_key="off_base_fuel_file"))["files"][-1]
     second = (await attach(pilot, op, "foraneo-2.pdf", field_key="off_base_fuel_file"))["files"][-1]
     entries = [{"file_id": first["id"], "liters": 40.5}, {"file_id": second["id"], "liters": 60}]
-    assert (await patch(pilot, op, payload={"off_base_fuel_liters": 100.5, "crew_inspection": True})).status_code == 200
+    assert (
+        await patch(pilot, op, payload={"off_base_fuel_liters": 100.5, "crew_inspection": True})
+    ).status_code == 200
     assert (await decide(pilot, op, "preflight")).status_code == 422
-    for invalid in [entries[:1], [entries[0], entries[0]], [entries[0], {**entries[1], "liters": 0}], [entries[0], {**entries[1], "file_id": "invalid"}]]:
+    for invalid in [
+        entries[:1],
+        [entries[0], entries[0]],
+        [entries[0], {**entries[1], "liters": 0}],
+        [entries[0], {**entries[1], "file_id": "invalid"}],
+    ]:
         refused = await patch(pilot, op, payload={"off_base_fuel_entries": json.dumps(invalid)})
         assert refused.status_code == 422, refused.text
     result = await patch(pilot, op, payload={"off_base_fuel_entries": json.dumps(entries)})
@@ -268,7 +300,9 @@ async def test_flight_requires_recorded_preflight_even_without_findings(pilot, g
     op = await make_operation(pilot)
     assert (await patch(pilot, op, payload={"planned_fuel": 50})).status_code == 200
     assert (await decide(pilot, op, "planning")).status_code == 201
-    assert (await patch(pilot, op, payload={"crew_inspection": True, "preflight_findings": []})).status_code == 200
+    assert (
+        await patch(pilot, op, payload={"crew_inspection": True, "preflight_findings": []})
+    ).status_code == 200
     assert (await decide(pilot, op, "preflight")).status_code == 422
     assert (await patch(pilot, op, payload={"actual_arrival": "08:30"})).status_code == 422
     report = (await technical_reports(pilot, op))[0]
@@ -276,11 +310,15 @@ async def test_flight_requires_recorded_preflight_even_without_findings(pilot, g
     assert (await decide(pilot, op, "requirements")).status_code == 422
     evidence = (await attach(ground, op, "base.pdf", field_key="fuel_slip_file"))["files"][-1]
     assert (await decide(ground, op, "ground")).status_code == 201
-    assert (await ground.delete(f"{API}/tickets/{op['id']}/attachments/{evidence['id']}/")).status_code == 200
+    assert (
+        await ground.delete(f"{API}/tickets/{op['id']}/attachments/{evidence['id']}/")
+    ).status_code == 200
     assert (await decide(pilot, op, "preflight")).status_code == 422
     await attach(ground, op, "base-corregido.pdf", field_key="fuel_slip_file")
     assert (await decide(pilot, op, "preflight")).status_code == 201
-    assert (await patch(pilot, op, payload={"actual_departure": "08:00", "actual_arrival": "08:30"})).status_code == 200
+    assert (
+        await patch(pilot, op, payload={"actual_departure": "08:00", "actual_arrival": "08:30"})
+    ).status_code == 200
     assert (await decide(pilot, op, "requirements")).status_code == 201
 
 
@@ -293,9 +331,15 @@ async def test_copilot_can_register_foreign_fuel(admin, logged, uniq, pilot):
     updated = await patch(copilot, op, payload={"planned_fuel": 80, "off_base": True})
     assert updated.status_code == 200, updated.text
     assert (await decide(copilot, op, "planning")).status_code == 201
-    preflight = await patch(copilot, op, payload={
-        "crew_inspection": True, "preflight_findings": [], "off_base_fuel_liters": 80,
-    })
+    preflight = await patch(
+        copilot,
+        op,
+        payload={
+            "crew_inspection": True,
+            "preflight_findings": [],
+            "off_base_fuel_liters": 80,
+        },
+    )
     assert preflight.status_code == 200, preflight.text
     assert (await upload(copilot, op, field_key="fuel_slip_file")).status_code == 403
     await attach(copilot, op, "foraneo.pdf", field_key="off_base_fuel_file")

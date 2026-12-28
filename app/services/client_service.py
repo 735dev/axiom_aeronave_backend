@@ -49,7 +49,9 @@ class ClientService(ProjectService[Client]):
         return {
             "full_name": name,
             "name_key": fold_text(name),
-            "document_key": client_document_key(cleaned["document_type"], cleaned["document_number"]),
+            "document_key": client_document_key(
+                cleaned["document_type"], cleaned["document_number"]
+            ),
             "is_foreign": bool(data.get("is_foreign")),
             **cleaned,
         }
@@ -94,9 +96,9 @@ class ClientService(ProjectService[Client]):
             "kind": body.get("kind", current.kind),
             "document_type": body.get("document_type", current.document_type),
             "document_number": body.get("document_number", current.document_number),
-            "passport_number": body["passport_number"]
-            if "passport_number" in body
-            else current.passport_number,
+            "passport_number": (
+                body["passport_number"] if "passport_number" in body else current.passport_number
+            ),
             "is_foreign": body["is_foreign"] if "is_foreign" in body else current.is_foreign,
         }
         values = self._cleaned(merged)

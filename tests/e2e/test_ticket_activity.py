@@ -37,7 +37,9 @@ class TestOperationsAndWork:
         assert work["by_type"][0]["count"] == 1
 
     async def test_a_day_without_flights_is_empty(self, general):
-        body = await activity(general, scope="operations", **{"from": "1999-01-01", "to": "1999-01-01"})
+        body = await activity(
+            general, scope="operations", **{"from": "1999-01-01", "to": "1999-01-01"}
+        )
         assert body["total"] == 0
         assert body["by_aircraft"] == [] and body["by_status"] == []
 

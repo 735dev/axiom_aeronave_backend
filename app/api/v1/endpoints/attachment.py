@@ -39,9 +39,13 @@ class TicketAttachmentController(ContractController):
 
     def validation_context(self):
         principal = self.service.principal
-        return {"permissions": principal.permissions,
-                "sees_full_ticket": bool(principal.sees_full_ticket) or PERM_DECIDE_ANY in principal.permissions,
-                "role_id": principal.role_id, "role_code": principal.role_code}
+        return {
+            "permissions": principal.permissions,
+            "sees_full_ticket": bool(principal.sees_full_ticket)
+            or PERM_DECIDE_ANY in principal.permissions,
+            "role_id": principal.role_id,
+            "role_code": principal.role_code,
+        }
 
     @ticket_router.get(
         "/{id}/attachments/", response_model=list[AttachmentRead], summary="Files of a ticket"

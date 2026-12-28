@@ -189,7 +189,9 @@ class PersonService(ProjectService[Person]):
         await self._unique(current.client_id, values["document_key"], current)
         return await self.repository.update(current.id, values)
 
-    async def attach_file(self, person_id: UUID, kind: str, filename: str | None, content: bytes) -> Person:
+    async def attach_file(
+        self, person_id: UUID, kind: str, filename: str | None, content: bytes
+    ) -> Person:
         """Archive one document and keep its stored name on the person."""
         from app.utils.person_files import store_person_file
         from app.utils.person_identity import DOCUMENT_KINDS
@@ -208,7 +210,11 @@ class PersonService(ProjectService[Person]):
             "notarized_permit": current.notarized_permit,
         }.get(kind)
         number = (str(official).strip() if official else "") or original
-        docs = [item for item in list(current.documents or []) if item.get("kind") != kind or kind == "other"]
+        docs = [
+            item
+            for item in list(current.documents or [])
+            if item.get("kind") != kind or kind == "other"
+        ]
         docs.append({"kind": kind, "number": number[:80], "file_name": stored})
         body = {
             "full_name": current.full_name,
@@ -221,7 +227,9 @@ class PersonService(ProjectService[Person]):
             "birth_record": original if kind == "birth_record" else current.birth_record,
             "documents": docs,
             "travels_with_parents": current.travels_with_parents,
-            "notarized_permit": original if kind == "notarized_permit" else current.notarized_permit,
+            "notarized_permit": (
+                original if kind == "notarized_permit" else current.notarized_permit
+            ),
             "has_disability": current.has_disability,
             "disability_note": current.disability_note,
             "flight_status": current.flight_status,

@@ -24,9 +24,7 @@ from app.utils.seed_loader import load_seeds
 logger = logging.getLogger(__name__)
 
 OWNED = {
-    "operation": frozenset(
-        {"actual_arrival", "arrival_next_day", "operated_minutes", "actt"}
-    ),
+    "operation": frozenset({"actual_arrival", "arrival_next_day", "operated_minutes", "actt"}),
     "technical_report": frozenset({"operated_minutes", "actt"}),
 }
 

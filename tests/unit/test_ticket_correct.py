@@ -40,7 +40,11 @@ def test_moving_the_status_is_not_the_same_as_editing_or_correcting():
 def test_a_correction_may_write_a_field_locked_to_another_permission():
     fields = [
         field("captain", edit_permission="operations.instruction"),
-        field("corrective_action", step_code="diagnosis", edit_permission="tickets.edit.technical_report"),
+        field(
+            "corrective_action",
+            step_code="diagnosis",
+            edit_permission="tickets.edit.technical_report",
+        ),
     ]
     held = fields_open_to(frozenset({"tickets.correct"}), fields, unrestricted=True)
     result = validate_payload(

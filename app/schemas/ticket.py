@@ -235,9 +235,13 @@ class TicketRead(BaseModel):
         }
         technical_only = not sees_full and role_code == "maintenance"
         files = [
-            attachment for attachment in obj.attachments
+            attachment
+            for attachment in obj.attachments
             if can_view_attachment(
-                attachment, held, role_code=role_code, type_code=ticket_type.code,
+                attachment,
+                held,
+                role_code=role_code,
+                type_code=ticket_type.code,
                 sees_full=sees_full,
             )
         ]
@@ -262,7 +266,11 @@ class TicketRead(BaseModel):
             "type_code": ticket_type.code,
             "type_name": ticket_type.name,
             "type_is_root": ticket_type.is_root,
-            "title": ticket_type.name if not client_visible and ticket_type.code == "operation" else obj.title,
+            "title": (
+                ticket_type.name
+                if not client_visible and ticket_type.code == "operation"
+                else obj.title
+            ),
             "status_code": status.code,
             "status_name": status.name,
             "status_color": status.color,
@@ -307,8 +315,11 @@ class TicketRead(BaseModel):
                 )
             ],
             "decisions": [
-                DecisionRead.model_validate(decision).model_copy(update={"observation": None})
-                if not sees_full and decision.step_code not in own_steps else decision
+                (
+                    DecisionRead.model_validate(decision).model_copy(update={"observation": None})
+                    if not sees_full and decision.step_code not in own_steps
+                    else decision
+                )
                 for decision in obj.decisions
             ],
             "comments": obj.comments,
@@ -316,7 +327,8 @@ class TicketRead(BaseModel):
             "authorization": None if technical_only else obj.authorization,
             "closing": (
                 ClosingStampRead.from_record(obj.closing_record)
-                if {"reconciliation.view", PERM_CLOSING_VIEW_ALL} <= held and getattr(obj, "closing_record", None)
+                if {"reconciliation.view", PERM_CLOSING_VIEW_ALL} <= held
+                and getattr(obj, "closing_record", None)
                 else None
             ),
             "attachments": len(files),
