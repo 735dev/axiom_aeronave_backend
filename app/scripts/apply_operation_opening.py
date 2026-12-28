@@ -57,7 +57,7 @@ DESCRIPTIONS = {
     ),
     "admin": (
         "Consulta el reporte cerrado de cada operación.",
-        "Cierra la operación cuando el trabajo y las firmas están listos.",
+        "Valida comprobantes, verifica y rinde los gastos, factura y concilia el mes.",
     ),
 }
 
