@@ -70,3 +70,35 @@ async def test_a_role_with_a_limited_view_does_not_receive_it(logged):
     operation = await make_operation(su)
     assert await seen_by(su, operation) is True
     assert await seen_by(pilot, operation) is None
+
+
+async def test_the_ticket_is_only_offered_to_people_who_can_open_it(logged):
+    executive, _ = await user(logged, "gerencia")
+    su, _ = await user(logged, "super")
+    ticket = await make_expense(su, await make_operation(su))
+    r = await executive.get(f"{ticket_url(ticket)}assignees/")
+    assert r.status_code == 200, r.text
+    assert all(set(person) == {"id", "full_name", "role_name"} for person in r.json())
+    ids = {person["id"] for person in r.json()}
+    assert (await user(logged, "admin"))[1]["id"] in ids
+    assert (await user(logged, "avsec"))[1]["id"] not in ids
+
+    chosen = (await user(logged, "piloto"))[1]["id"]
+    moved = await executive.patch(ticket_url(ticket), json={"assigned_user_id": chosen})
+    assert moved.status_code == 200 and moved.json()["assigned_user_id"] == chosen
+    cleared = await executive.patch(ticket_url(ticket), json={"assigned_user_id": None})
+    assert cleared.status_code == 200 and cleared.json()["assigned_user_id"] is None
+
+
+async def test_who_cannot_reassign_does_not_get_the_people(logged):
+    su, _ = await user(logged, "super")
+    ticket = await make_operation(su)
+    for name in ("piloto", "admin", "avsec", "tierra", "mantenimiento"):
+        api, _ = await user(logged, name)
+        assert (await api.get(f"{ticket_url(ticket)}assignees/")).status_code == 403
+
+
+async def test_people_of_an_unknown_ticket_is_404(logged):
+    su, _ = await user(logged, "super")
+    r = await su.get(f"{API}/tickets/00000000-0000-0000-0000-000000000000/assignees/")
+    assert r.status_code == 404

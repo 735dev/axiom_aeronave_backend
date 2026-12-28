@@ -9,6 +9,7 @@ from app.schemas.audit import AuditEventRead
 from app.schemas.availability import AvailabilityRead
 from app.schemas.common import Page, build_page
 from app.schemas.ticket import (
+    AssigneeRead,
     AuthorizeBody,
     DecisionCreate,
     ExtractionCreate,
@@ -87,6 +88,15 @@ class TicketController(ContractController):
     @router.patch("/{id}/", response_model=TicketRead, summary="Edit or change the status")
     async def update(self, id: UUID, data: TicketUpdate):
         return await super().update(id, data)
+
+    @router.get(
+        "/{id}/assignees/",
+        response_model=list[AssigneeRead],
+        summary="People who can be responsible",
+    )
+    async def list_assignees(self, id: UUID):
+        rows = await self.service.assignees(id)
+        return [AssigneeRead.model_validate(row) for row in rows]
 
     @router.get("/{id}/history/", response_model=Page[AuditEventRead], summary="Timeline")
     async def history(

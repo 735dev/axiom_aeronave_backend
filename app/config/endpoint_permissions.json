@@ -240,6 +240,14 @@
     "description": "Anyone who can view the ticket may add a comment. Other changes stay on edit, the client request, or decide_any.",
     "prefix_match": true
   },
+  "GET /api/v1/tickets/{id}/assignees/": {
+    "access": "permission",
+    "permissions": [
+      "tickets.correct"
+    ],
+    "description": "Active users who can open this ticket, to hand it over.",
+    "prefix_match": true
+  },
   "GET /api/v1/tickets/{id}/history/": {
     "access": "permission",
     "permissions": [

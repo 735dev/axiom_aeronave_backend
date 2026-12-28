@@ -164,6 +164,14 @@ class AuthorizationRead(BaseModel):
     amount_base: float
 
 
+class AssigneeRead(BaseModel):
+    id: UUID
+    full_name: str
+    role_name: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class TicketRead(BaseModel):
     id: UUID
     code: str

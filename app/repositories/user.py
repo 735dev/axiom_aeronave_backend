@@ -53,6 +53,15 @@ class UserRepository(AuditedRepository[AppUser]):
         query = select(AppUser.email).where(AppUser.email.in_(wanted))
         return set((await self.session.execute(query)).scalars().all())
 
+    async def active_users(self) -> list[AppUser]:
+        query = (
+            select(AppUser)
+            .where(AppUser.is_active.is_(True))
+            .order_by(AppUser.full_name, AppUser.id)
+            .limit(500)
+        )
+        return list((await self.session.execute(query)).scalars().unique().all())
+
     async def get_for_session(self, user_id: UUID) -> AppUser | None:
         """User with role, permissions and exceptions, for the access middleware."""
         return await self.session.get(AppUser, user_id)

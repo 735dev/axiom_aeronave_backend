@@ -1269,6 +1269,14 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
         ticket.assignee_can_view = await self._assignee_can_view(ticket)
         return ticket
 
+    async def assignees(self, id) -> list[AppUser]:  # noqa: A002
+        """People the ticket can be handed to: active, and able to open it."""
+        ticket = await self._scoped(id)
+        code = ticket.type.code
+        if not can_correct(self.held, code):
+            raise TicketError("forbidden", NO_EDIT_MESSAGE)
+        return [u for u in await self.users.active_users() if can_view(effective_codes(u), code)]
+
     async def _assignee_can_view(self, ticket: Ticket) -> bool | None:
         """None when nobody is responsible. The person wins over the role, as in the list."""
         if ticket.assigned_user_id is not None:
