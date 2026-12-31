@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pytest
 
 from tests.e2e.attachments_support import (
@@ -15,7 +17,10 @@ from tests.e2e.attachments_support import (
     upload,
 )
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import get_ticket, make_operation
+from tests.e2e.tickets_support import get_ticket, make_operation, opened_on
+
+#: The fake reader dates its receipts before today.
+LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 
 
 class TestExtractPreview:
@@ -176,7 +181,8 @@ class TestReadingOnUpload:
 
 class TestValidationGate:
     async def _with_reading(self, api, low: bool):
-        _, expense = await new_expense(api)
+        operation, expense = await new_expense(api)
+        await opened_on(operation, LAST_WEEK)
         ticket = await attach(api, expense, "r.png", content=readable_png(low=low))
         return expense, ticket["files"][0]
 
@@ -220,7 +226,8 @@ class TestValidationGate:
         assert pending.json()["data"] == []
 
     async def test_a_supplier_out_of_the_catalog_neither_blocks_nor_is_saved(self, admin):
-        _, expense = await new_expense(admin)
+        operation, expense = await new_expense(admin)
+        await opened_on(operation, LAST_WEEK)
         ticket = await attach(admin, expense, "r.png", content=readable_png(low=False))
         file = ticket["files"][0]
         read = {f["key"]: f for f in file["extraction"]["fields"]}
@@ -231,6 +238,16 @@ class TestValidationGate:
         )
         assert r.status_code == 200, r.text
         assert not r.json()["payload"].get("supplier")
+
+    async def test_a_receipt_older_than_the_ticket_says_so_on_its_date(self, admin):
+        _, expense = await new_expense(admin)
+        ticket = await attach(admin, expense, "r.png", content=readable_png(low=False))
+        file = ticket["files"][0]
+        r = await admin.post(
+            f"{API}/tickets/{expense['id']}/attachments/{file['id']}/validate/",
+            json={"fields": [], "confirmed": []},
+        )
+        assert r.status_code == 422 and "anterior al ticket" in r.json()["errors"]["expense_date"]
 
     async def test_validate_unknown_file_is_404(self, admin):
         _, expense = await new_expense(admin)

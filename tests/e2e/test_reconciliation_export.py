@@ -13,7 +13,7 @@ from tests.e2e.closing_support import (
     validated_expense,
 )
 from tests.e2e.conftest import API
-from tests.e2e.tickets_support import make_operation, patch, post_expense
+from tests.e2e.tickets_support import make_operation, opened_on, patch, post_expense
 
 BOM = "﻿"
 
@@ -114,6 +114,7 @@ class TestFormulaInjection:
     async def _title(self, admin, title):
         period, day = fresh_month()
         op = await make_operation(admin)
+        await opened_on(op, day)
         r = await post_expense(admin, op, title=title, expense_date=day)
         assert r.status_code == 201, r.text
         return parse((await export(admin, period)).text)[1]
@@ -133,7 +134,9 @@ class TestFormulaInjection:
     async def test_no_cell_of_the_raw_text_starts_with_a_formula_char(self, admin):
         period, day = fresh_month()
         op = await make_operation(admin)
-        await post_expense(admin, op, title="=cmd|' /C calc'!A0", expense_date=day)
+        await opened_on(op, day)
+        r = await post_expense(admin, op, title="=cmd|' /C calc'!A0", expense_date=day)
+        assert r.status_code == 201, r.text
         text = (await export(admin, period)).text
         assert ';"=' not in text and '\r\n"=' not in text
 
