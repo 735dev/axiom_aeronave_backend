@@ -197,6 +197,7 @@ class ExpenseForecastRead(BaseModel):
 
     lines: list[ForecastLineRead]
     legs: list[str]
+    tow_reference: PriceReferenceRead | None = None
     total_base: float
     missing: list[str]
 

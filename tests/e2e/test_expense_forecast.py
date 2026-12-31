@@ -28,6 +28,8 @@ async def test_the_last_price_is_suggested_and_only_expense_viewers_see_payments
     await patch(ground, first, payload={"tow_count": 1, "tow_unit_price": 31.5})
     await make_expense(admin, first, concept="dosa", amount=140)
     second = await make_operation(admin)
+    before = (await ground.get(url(second))).json()
+    assert before["tow_reference"]["amount_base"] == 31.5, "known before writing the tows"
     await patch(ground, second, payload={"tow_count": 2})
     seen = {x["concept"]: x for x in (await admin.get(url(second))).json()["lines"]}
     assert seen["towing"]["reference"]["amount_base"] == 31.5

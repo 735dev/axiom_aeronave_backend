@@ -52,6 +52,8 @@ class ForecastLine:
 class ExpenseForecast:
     lines: list[ForecastLine] = field(default_factory=list)
     legs: list[str] = field(default_factory=list)
+    #: The last tow price, known before anybody writes how many tows this flight needs.
+    tow_reference: PriceReference | None = None
 
     @property
     def total_base(self) -> Decimal:
@@ -160,7 +162,9 @@ def build_forecast(
         lines.append(ForecastLine("fuel", quantity=liters, unit="liters", state="prepaid"))
     done = registered or {}
     return ExpenseForecast(
-        lines=[_with_registered(line, done.get(line.concept)) for line in lines], legs=legs
+        lines=[_with_registered(line, done.get(line.concept)) for line in lines],
+        legs=legs,
+        tow_reference=known.get("towing"),
     )
 
 
