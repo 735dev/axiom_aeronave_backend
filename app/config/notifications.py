@@ -15,6 +15,7 @@ class NotificationKind(StrEnum):
     OPERATION_CLOSED = "operation_closed"
     AIRCRAFT_AVAILABLE = "aircraft_available"
     CALENDAR_REMINDER = "calendar_reminder"
+    EXPENSE_FORECAST = "expense_forecast"
 
 
 #: Two equal notices about the same ticket inside this window are one notice.

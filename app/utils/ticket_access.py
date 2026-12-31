@@ -25,6 +25,14 @@ from app.config.tickets import (
 EXCLUSIVE_CREATE_TYPES = frozenset({OPERATION_TYPE_CODE})
 
 
+#: Without the full ticket, these roles only read the expenses they registered or hold.
+OWN_EXPENSES_ROLES = frozenset({"pilot", "copilot", "ground"})
+
+
+def only_own_expenses(role_code: str, sees_full_ticket: bool) -> bool:
+    return role_code in OWN_EXPENSES_ROLES and not sees_full_ticket
+
+
 def _derived(held: Iterable[str], base: str) -> set[str]:
     prefix = f"{base}."
     return {code[len(prefix) :] for code in held if code.startswith(prefix)}

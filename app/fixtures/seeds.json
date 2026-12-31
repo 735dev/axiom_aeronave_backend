@@ -2112,6 +2112,27 @@
           "sort_order": 48
         },
         {
+          "key": "tow_unit_price",
+          "label": "Precio por remolque (USD)",
+          "type": "number",
+          "required": false,
+          "width": "half",
+          "help": "Con la cantidad, administración ve cuánto debe depositar.",
+          "step_code": "ground",
+          "sort_order": 48
+        },
+        {
+          "key": "catering_amount",
+          "label": "Monto del catering (USD)",
+          "type": "number",
+          "required": false,
+          "width": "half",
+          "help": "Solo cuando lo compra apoyo en tierra. Si lo pone el FBO, llega en su factura mensual.",
+          "depends_on": "when:catering",
+          "step_code": "ground",
+          "sort_order": 50
+        },
+        {
           "key": "tow_lines",
           "label": "Remolques",
           "type": "textarea",
@@ -3028,7 +3049,17 @@
           "type": "date",
           "required": false,
           "width": "half",
+          "help": "Desde que se abrió el ticket. Lo normal es hasta 2 días después del vuelo.",
           "role": "accounting_date",
+          "sort_order": 8
+        },
+        {
+          "key": "leg",
+          "label": "Tramo del vuelo",
+          "type": "text",
+          "required": false,
+          "width": "half",
+          "help": "En qué tramo se hizo el gasto.",
           "sort_order": 8
         },
         {

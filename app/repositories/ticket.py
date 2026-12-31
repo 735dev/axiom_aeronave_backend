@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Integer, and_, cast, false, func, or_, select, true, update
@@ -30,7 +31,8 @@ from app.models.ticket import (
 from app.repositories.audit_trail import AuditEntry
 from app.repositories.base import AuditedRepository
 from app.utils.audit_diff import diff_values
-from app.utils.ticket_access import viewable_type_codes
+from app.utils.expense_forecast import PriceReference, Registered
+from app.utils.ticket_access import only_own_expenses, viewable_type_codes
 from app.utils.principal import Principal
 
 
@@ -44,7 +46,7 @@ def visible_ticket_clause(principal: Principal):
         if codes is None
         else Ticket.type_id.in_(select(TicketType.id).where(TicketType.code.in_(sorted(codes))))
     )
-    if principal.role_code in {"pilot", "copilot", "ground"} and not principal.sees_full_ticket:
+    if only_own_expenses(principal.role_code, principal.sees_full_ticket):
         expense = select(TicketType.id).where(TicketType.code == "expense")
         visible = and_(
             visible,
@@ -141,6 +143,63 @@ class TicketRepository(AuditedRepository[Ticket]):
             .order_by(Ticket.code)
         )
         return list((await self.session.execute(query)).scalars().all())
+
+    async def price_references(self, operation_id: Any, *, paid: bool) -> dict[str, PriceReference]:
+        """The last tow price written on another flight and, with `paid`, the last DOSA and
+        catering actually registered. Rejected and cancelled expenses do not count."""
+        found: dict[str, PriceReference] = {}
+        price = Ticket.payload["tow_unit_price"].astext
+        row = (
+            await self.session.execute(
+                select(price, Ticket.accounting_date)
+                .where(Ticket.id != operation_id, price.op("~")(r"^[0-9]+(\.[0-9]+)?$"))
+                .order_by(Ticket.accounting_date.desc(), Ticket.created_at.desc())
+                .limit(1)
+            )
+        ).first()
+        if row is not None and Decimal(row[0]) > 0:
+            found["towing"] = PriceReference(Decimal(row[0]), row[1])
+        if not paid:
+            return found
+        for concept in ("dosa", "catering"):
+            last = (
+                await self.session.execute(
+                    select(Ticket.amount_base, Ticket.accounting_date)
+                    .join(TicketType, TicketType.id == Ticket.type_id)
+                    .join(TicketTypeStatus, TicketTypeStatus.id == Ticket.status_id)
+                    .where(
+                        TicketType.code == "expense",
+                        TicketTypeStatus.counts_as_committed.is_(True),
+                        Ticket.payload["concept"].astext == concept,
+                        Ticket.amount_base > 0,
+                        Ticket.parent_id != operation_id,
+                    )
+                    .order_by(Ticket.accounting_date.desc(), Ticket.created_at.desc())
+                    .limit(1)
+                )
+            ).first()
+            if last is not None:
+                found[concept] = PriceReference(last[0], last[1])
+        return found
+
+    async def registered_expenses(
+        self, operation_id: Any, *, amounts: bool
+    ) -> dict[str, Registered]:
+        """How many expenses of each concept this flight already has, and their sum."""
+        concept = Ticket.payload["concept"].astext
+        rows = await self.session.execute(
+            select(concept, func.count(), func.sum(Ticket.amount_base))
+            .join(TicketType, TicketType.id == Ticket.type_id)
+            .join(TicketTypeStatus, TicketTypeStatus.id == Ticket.status_id)
+            .where(
+                Ticket.parent_id == operation_id,
+                TicketType.code == "expense",
+                TicketTypeStatus.counts_as_committed.is_(True),
+                concept.is_not(None),
+            )
+            .group_by(concept)
+        )
+        return {code: Registered(count, total if amounts else None) for code, count, total in rows}
 
     async def children_of(
         self, parent_id: Any, type_code: str | None = None, *, lock: bool = False

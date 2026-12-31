@@ -164,6 +164,7 @@ PERM_OPERATION_SEAL = "operations.seal"
 #: Gerencia reschedules or cancels an operation whose date passed before anyone started it.
 PERM_OPERATION_RESCHEDULE = "operations.reschedule"
 OPERATION_TYPE_CODE = "operation"
+EXPENSE_TYPE_CODE = "expense"
 OPERATION_PLANNED = "planned"
 OPERATION_EXPIRED = "expired"
 #: The route as flown. The flight crew adjusts it without holding the client request.

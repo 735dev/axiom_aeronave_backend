@@ -172,6 +172,35 @@ class AssigneeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PriceReferenceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    amount_base: float
+    day: date | None = None
+
+
+class ForecastLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    concept: str
+    quantity: float | None = None
+    unit: str | None = None
+    unit_price: float | None = None
+    amount_base: float | None = None
+    registered: int = 0
+    state: str
+    reference: PriceReferenceRead | None = None
+
+
+class ExpenseForecastRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    lines: list[ForecastLineRead]
+    legs: list[str]
+    total_base: float
+    missing: list[str]
+
+
 class TicketRead(BaseModel):
     id: UUID
     code: str

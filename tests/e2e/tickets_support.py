@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import itertools
+import os
 import uuid
 from datetime import date, timedelta
+from uuid import UUID
+
+import asyncpg
 
 from tests.e2e.conftest import API, Api
 
@@ -82,7 +86,25 @@ async def make_operation(api: Api, title: str = "Vuelo de prueba", **payload) ->
     return updated.json()
 
 
+async def opened_on(operation: dict | str, day: str) -> None:
+    """Moves the opening of a flight back: an expense is never older than its ticket."""
+    operation_id = operation if isinstance(operation, str) else operation["id"]
+    dsn = os.environ["DATABASE_URL"].replace("postgresql+asyncpg://", "postgresql://")
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(
+            "UPDATE ticket SET created_at = LEAST(created_at, $2::date + time '12:00') WHERE id = $1",
+            UUID(operation_id),
+            date.fromisoformat(day),
+        )
+    finally:
+        await conn.close()
+
+
 async def make_expense(api: Api, parent: dict | str, **payload) -> dict:
+    """An expense dated in the past belongs to a flight opened by then."""
+    if payload.get("expense_date"):
+        await opened_on(parent, payload["expense_date"])
     r = await post_expense(api, parent, **payload)
     assert r.status_code == 201, r.text
     return r.json()

@@ -12,6 +12,7 @@ from app.schemas.ticket import (
     AssigneeRead,
     AuthorizeBody,
     DecisionCreate,
+    ExpenseForecastRead,
     ExtractionCreate,
     ExtractionRead,
     ExtractionValidate,
@@ -97,6 +98,14 @@ class TicketController(ContractController):
     async def list_assignees(self, id: UUID):
         rows = await self.service.assignees(id)
         return [AssigneeRead.model_validate(row) for row in rows]
+
+    @router.get(
+        "/{id}/expense-forecast/",
+        response_model=ExpenseForecastRead,
+        summary="What the flight is expected to cost",
+    )
+    async def expense_forecast(self, id: UUID):
+        return ExpenseForecastRead.model_validate(await self.service.expense_forecast(id))
 
     @router.get("/{id}/history/", response_model=Page[AuditEventRead], summary="Timeline")
     async def history(

@@ -37,6 +37,7 @@ from app.config.tickets import (
     PERM_OPERATION_SEAL,
     OPERATION_EXPIRED,
     OPERATION_PLANNED,
+    EXPENSE_TYPE_CODE,
     OPERATION_TYPE_CODE,
     DecisionValue,
     ROUTE_DESTINATION_KEY,
@@ -90,6 +91,7 @@ from app.utils.crew_link import (
 )
 from app.utils.effective_permissions import effective_codes
 from app.utils.daily_rates import DAILY_RATES_CATALOG, quotes_from_extra
+from app.utils.expense_forecast import ExpenseForecast, build_forecast, route_legs
 from app.utils.fixed_expenses import concepts_to_register, fixed_price
 from app.utils.money import Money, eur_per_usd, resolve_money, to_decimal
 from app.utils.headcount import stamp_headcount
@@ -160,7 +162,14 @@ from app.utils.rules_engine import (
 )
 from app.schemas.audit import AuditEventRead
 from app.utils.principal import Principal
-from app.utils.ticket_access import can_correct, can_create, can_edit, can_status, can_view
+from app.utils.ticket_access import (
+    can_correct,
+    can_create,
+    can_edit,
+    can_status,
+    can_view,
+    only_own_expenses,
+)
 from app.utils.ticket_payload import (
     STEP_GRANT_PREFIX,
     PayloadResult,
@@ -1430,6 +1439,8 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
                 )
             self._guard_preflight(parent)
 
+        if not system:
+            self._guard_expense(ticket_type, body, parent, set(incoming))
         money = await self._value_money(ticket_type, body, parent, None)
         accounting = self._accounting_date(ticket_type, body, numbering.business_today())
         await self._reject_if_date_in_closed_period(
@@ -1553,6 +1564,45 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             },
             system=True,
         )
+
+    @staticmethod
+    def _guard_expense(
+        ticket_type: TicketType,
+        payload: dict[str, Any],
+        parent: Ticket | None,
+        touched: set[str],
+    ) -> None:
+        """An expense belongs to its flight: a leg of the route and never before the ticket."""
+        if ticket_type.code != EXPENSE_TYPE_CODE or parent is None:
+            return
+        leg = payload.get("leg")
+        if leg and "leg" in touched and leg not in route_legs(parent.payload or {}):
+            raise TicketError("validation", "Ese tramo no es de este vuelo.", "leg")
+        definition = ticket_type.field_by_role(FieldRole.ACCOUNTING_DATE.value)
+        if definition is None or definition.key not in touched or not payload.get(definition.key):
+            return
+        opened = parent.created_at.astimezone(ZoneInfo(get_settings().BUSINESS_TIMEZONE)).date()
+        day = TicketService._accounting_date(ticket_type, payload, opened)
+        if day < opened:
+            raise TicketError(
+                "validation",
+                f"El gasto no puede ser anterior al ticket, abierto el {opened:%d/%m/%Y}.",
+                definition.key,
+            )
+
+    async def expense_forecast(self, id) -> ExpenseForecast:  # noqa: A002
+        """What the flight is expected to cost, for administration and ground support."""
+        ticket = await self._scoped(id)
+        if ticket.type.code != OPERATION_TYPE_CODE:
+            raise NotFoundException("ticket no encontrado")
+        sees_expenses = can_view(self.held, EXPENSE_TYPE_CODE) and not only_own_expenses(
+            self.principal.role_code, self.principal.sees_full_ticket
+        )
+        if not sees_expenses and self.principal.role_code != "ground":
+            raise TicketError("forbidden", "No tienes permiso para ver los gastos.")
+        references = await self.repository.price_references(ticket.id, paid=sees_expenses)
+        registered = await self.repository.registered_expenses(ticket.id, amounts=sees_expenses)
+        return build_forecast(dict(ticket.payload or {}), references, registered)
 
     async def _register_fixed_expenses(self, operation: Ticket) -> None:
         """Create the child expense for each marked concept that has a catalog price.
@@ -1886,6 +1936,7 @@ class TicketService(PeriodLockMixin, ProjectService[Ticket]):
             registration = self._registration(ticket_type, merged)
             values["aircraft_code"] = registration
         parent = await self.repository.get_internal(ticket.parent_id) if ticket.parent_id else None
+        self._guard_expense(ticket_type, merged, parent, checked.changed)
         # The rate stays frozen: editing a note must not revalue an old expense.
         money = await self._value_money(ticket_type, merged, parent, _money_of(ticket))
         if ticket_type.code == OPERATION_TYPE_CODE:

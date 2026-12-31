@@ -250,6 +250,14 @@
     "description": "Active users who can open this ticket, to hand it over.",
     "prefix_match": true
   },
+  "GET /api/v1/tickets/{id}/expense-forecast/": {
+    "access": "permission",
+    "permissions": [
+      "tickets.view"
+    ],
+    "prefix_match": true,
+    "description": "Only who sees expenses, plus ground support. A ticket out of scope answers 404."
+  },
   "GET /api/v1/tickets/{id}/history/": {
     "access": "permission",
     "permissions": [

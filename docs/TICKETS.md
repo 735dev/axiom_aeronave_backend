@@ -126,3 +126,18 @@ En el formulario TVOA la fila «Datos de la aeronave» va junto: **Matrícula, M
   conocidos del catálogo: un ticket anterior con texto libre se lee y se edita en otros campos sin revalidar lo que no se toca.
 - Bases existentes: `python -m app.scripts.apply_aircraft_catalogs` (idempotente; crea marcas/modelos, enlaza la flota solo
   donde `extra` está vacío y convierte los campos del tipo `operation`).
+
+## Gastos previstos y tramo del gasto
+
+`GET /tickets/{id}/expense-forecast/` dice lo que se espera gastar en un vuelo: remolques
+(cantidad × precio), catering, una DOSA por tramo y los litros de combustible prepagado. Un precio
+que falta se dice; no se estima ni suma. Lo ya registrado reemplaza a lo previsto.
+
+- Lo ven los cargos que leen todos los gastos y apoyo en tierra. Apoyo en tierra solo lee sus
+  propios gastos: sabe que una DOSA se registró, no cuánto costó. Piloto y copiloto reciben 403.
+- El catering de un vuelo con FBO llega en la factura mensual del FBO: no pide monto.
+- `leg` en un gasto debe ser un tramo de la ruta del vuelo (`ORIGEN-DESTINO`).
+- La fecha de un gasto no puede ser anterior a la apertura del ticket del vuelo.
+
+En una base existente los campos se agregan con `python -m app.scripts.apply_expense_forecast`
+(se puede repetir).

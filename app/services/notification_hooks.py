@@ -11,6 +11,7 @@ from __future__ import annotations
 from app.services.notification_service import NotificationService
 from app.config.notifications import (
     NotificationKind,
+    ROLE_ADMIN,
     ROLE_MAINTENANCE,
     ROLE_PILOT,
     ROLE_COPILOT,
@@ -18,6 +19,7 @@ from app.config.notifications import (
 )
 from app.models.ticket import Ticket
 from app.services.ticket_hooks import TICKET_HOOKS, TicketContext, TicketEvent
+from app.utils.expense_forecast import build_forecast, forecast_summary
 
 
 def _notifier(context: TicketContext) -> NotificationService:
@@ -97,6 +99,16 @@ async def notify_decision(context: TicketContext) -> None:
             ticket,
             roles=await service._roles([ROLE_MAINTENANCE]),
         )
+    elif ticket.type.code == "operation" and step == "ground":
+        forecast = build_forecast(payload)
+        if forecast.lines:
+            await service.notify(
+                NotificationKind.EXPENSE_FORECAST,
+                "Gastos previstos de la operación",
+                forecast_summary(ticket.code, forecast),
+                ticket,
+                roles=await service._roles([ROLE_ADMIN]),
+            )
     elif ticket.type.code == "operation" and step == "preflight_clearance":
         await service.notify(
             (
